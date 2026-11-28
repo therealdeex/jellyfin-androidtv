@@ -66,6 +66,7 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 | `integration/LeanbackChannelWorker.kt` | `clearPrograms()` helper; publishing and clearing share a lock, and a run skips publishing when the user changed while it fetched |
 | `ui/shared/toolbar/MainToolbar.kt` | Switch user calls `signOut()` and clears launcher programs |
 | `ui/browsing/SuggestedMoviesFragment.kt` | "Because you watched" only uses movies that were played |
+| `ui/home/HomeRowsFragment.kt` | Adds the discovery rows (`fork/home/HomeDiscoveryRows.kt`) after Next Up, or after Continue watching without Next Up, otherwise last |
 
 ## Updating to a new upstream release
 
@@ -101,9 +102,11 @@ Foundation that lands with its first feature, not ahead of it:
   screensaver age limit, playback and auth settings.
 
 Features:
-- **Discovery and home:** Add home rows for "Because you watched", Recommended (`MoviesApi.getMovieRecommendations`)
-  and Favorites. Update rows in place on `UserDataChanged` instead of reloading them all. Improve search with
-  search hints and an empty-state (recent/suggested) view.
+- **Discovery and home:** Done: home rows for "Because you watched" (the two most recently watched movies or
+  series, using similar items) and Favorites. Not used: `MoviesApi.getMovieRecommendations`, which on Jellyfin
+  10.11 returns every movie in name order for each category. Next: let users turn the rows off, update rows in
+  place on `UserDataChanged` instead of reloading them all, and improve search with search hints and an
+  empty-state (recent/suggested) view.
 - **Profiles and kids mode:** Fast profile switching. A kid flag per user. Parent re-auth or a PIN to leave a kid
   profile or open settings; today any signed-in user can turn off "always authenticate". Per-profile screensaver
   and launcher content, and a simplified kid home.

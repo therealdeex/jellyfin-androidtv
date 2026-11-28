@@ -15,6 +15,7 @@ import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -24,6 +25,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.androidtv.auth.repository.UserRepository
 import org.jellyfin.androidtv.constant.CustomMessage
 import org.jellyfin.androidtv.constant.HomeSectionType
@@ -34,6 +36,7 @@ import org.jellyfin.androidtv.data.repository.CustomMessageRepository
 import org.jellyfin.androidtv.data.repository.NotificationsRepository
 import org.jellyfin.androidtv.data.repository.UserViewsRepository
 import org.jellyfin.androidtv.data.service.BackgroundService
+import org.jellyfin.androidtv.fork.home.HomeDiscoveryRows
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.UserSettingPreferences
 import org.jellyfin.androidtv.ui.GridButton
@@ -92,7 +95,12 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 
 		adapter = MutableObjectAdapter<Row>(PositionableListRowPresenter())
 
+		// Fork: discovery rows (see FORK.md), loaded in parallel with the other sections
+		val discovery = HomeDiscoveryRows(requireContext(), api)
+
 		lifecycleScope.launch(Dispatchers.IO) {
+			val discoveryRows = async { withTimeoutOrNull(3.seconds) { discovery.load() }.orEmpty() }
+
 			val currentUser = withTimeout(30.seconds) {
 				userRepository.currentUser.filterNotNull().first()
 			}
@@ -103,6 +111,15 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			// Make sure the rows are empty
 			val rows = mutableListOf<HomeFragmentRow>()
 
+			// Fork: discovery rows go after Next Up, or after Continue watching without Next Up, otherwise last
+			val discoveryAfter = listOf(HomeSectionType.NEXT_UP, HomeSectionType.RESUME).firstOrNull { it in homesections }
+			var discoveryPending = true
+			suspend fun addDiscoveryRows() {
+				if (!discoveryPending) return
+				discoveryPending = false
+				rows.addAll(discoveryRows.await())
+			}
+
 			// Check for coroutine cancellation
 			if (!isActive) return@launch
 
@@ -111,11 +128,17 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 				HomeSectionType.LATEST_MEDIA -> rows.add(helper.loadRecentlyAdded(userViewsRepository.views.first()))
 				HomeSectionType.LIBRARY_TILES_SMALL -> rows.add(HomeFragmentViewsRow(small = false))
 				HomeSectionType.LIBRARY_BUTTONS -> rows.add(HomeFragmentViewsRow(small = true))
-				HomeSectionType.RESUME -> rows.add(helper.loadResumeVideo())
+				HomeSectionType.RESUME -> {
+					rows.add(helper.loadResumeVideo())
+					if (section == discoveryAfter) addDiscoveryRows()
+				}
 				HomeSectionType.RESUME_AUDIO -> rows.add(helper.loadResumeAudio())
 				HomeSectionType.RESUME_BOOK -> Unit // Books are not (yet) supported
 				HomeSectionType.ACTIVE_RECORDINGS -> rows.add(helper.loadLatestLiveTvRecordings())
-				HomeSectionType.NEXT_UP -> rows.add(helper.loadNextUp())
+				HomeSectionType.NEXT_UP -> {
+					rows.add(helper.loadNextUp())
+					if (section == discoveryAfter) addDiscoveryRows()
+				}
 				HomeSectionType.LIVE_TV -> if (currentUser.policy?.enableLiveTvAccess == true) {
 					rows.add(HomeFragmentLiveTVRow(requireActivity(), userRepository))
 					rows.add(helper.loadOnNow())
@@ -123,6 +146,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 
 				HomeSectionType.NONE -> Unit
 			}
+			addDiscoveryRows() // Fork: when neither section is shown
 
 			// Add sections to layout
 			withContext(Dispatchers.Main) {
