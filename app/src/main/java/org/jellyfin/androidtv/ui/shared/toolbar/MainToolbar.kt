@@ -19,9 +19,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImagePainter
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
@@ -50,6 +50,7 @@ import org.jellyfin.androidtv.util.apiclient.primaryImage
 import org.jellyfin.sdk.api.client.ApiClient
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinActivityViewModel
+import timber.log.Timber
 
 enum class MainToolbarActiveButton {
 	User,
@@ -107,10 +108,12 @@ private fun MainToolbar(
 					onClick = {
 						if (activeButton != MainToolbarActiveButton.User) {
 							mediaManager.clearAudioQueue()
-							sessionRepository.destroyCurrentSession()
-							// Fork: don't leave the previous user's items on the Android TV home screen
+							// Fork: sign out (not just destroy) so the shared API client stops acting as this user,
+							// and don't leave this user's items on the Android TV home screen
+							sessionRepository.signOut()
 							ProcessLifecycleOwner.get().lifecycleScope.launch(Dispatchers.IO) {
-								LeanbackChannelWorker.clearPrograms(appContext)
+								runCatching { LeanbackChannelWorker.clearPrograms(appContext) }
+									.onFailure { Timber.w(it, "Unable to clear launcher programs") }
 							}
 
 							// Open login activity

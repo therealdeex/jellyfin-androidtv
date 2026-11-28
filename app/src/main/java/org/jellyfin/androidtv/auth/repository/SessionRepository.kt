@@ -45,6 +45,14 @@ interface SessionRepository {
 	suspend fun restoreSession(destroyOnly: Boolean)
 	suspend fun switchCurrentSession(serverId: UUID, userId: UUID): Boolean
 	fun destroyCurrentSession()
+
+	/**
+	 * Fork: destroy the session and also remove its credentials from the shared API client, so
+	 * background users of the client (launcher channels, TV search provider, screensaver) stop
+	 * acting as the old user. Only for an explicit sign-out: [destroyCurrentSession] also runs
+	 * when the app is backgrounded, while external or background playback still needs the client.
+	 */
+	fun signOut()
 }
 
 class SessionRepositoryImpl(
@@ -112,13 +120,15 @@ class SessionRepositoryImpl(
 	override fun destroyCurrentSession() {
 		Timber.i("Destroying current session")
 
-		// Fork: also drop the credentials from the shared API client, otherwise background
-		// users of it (launcher channels, TV search provider) keep acting as the old user
-		userApiClient.applySession(null)
 		userRepository.setCurrentUser(null)
 		serverRepository.setCurrentServer(null)
 		_currentSession.value = null
 		_state.value = SessionRepositoryState.READY
+	}
+
+	override fun signOut() {
+		destroyCurrentSession()
+		userApiClient.applySession(null)
 	}
 
 	private suspend fun setCurrentSession(session: Session?): Boolean {
@@ -151,7 +161,8 @@ class SessionRepositoryImpl(
 				serverRepository.setCurrentServer(server)
 			} catch (err: ApiClientException) {
 				Timber.e(err, "Unable to authenticate: bad response when getting user info")
-				destroyCurrentSession()
+				// Fork: also drop the rejected credentials from the API client
+				signOut()
 				return false
 			}
 
