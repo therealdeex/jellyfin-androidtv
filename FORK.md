@@ -16,7 +16,8 @@ Personal fork of [jellyfin-androidtv](https://github.com/jellyfin/jellyfin-andro
   `org.jellyfin.androidtv`, so sources and `R` imports match upstream.
 - App name: `app/src/main/res/values/strings_fork.xml`.
 - Version: `jellyfin.version` in `gradle.properties`, as `<upstream version>-fork.<n>`. Bump `n` for every build
-  you install, and reset it to 1 on a new upstream release. Android only installs an update with a higher
+  you install, and reset it to 1 on a new upstream release. Keep `n` at 98 or below, because the version code
+  only has two digits for it. Android only installs an update with a higher
   version code.
 - The server-side display preference client ids (`jellyfin-androidtv`, `emby`) are unchanged on purpose, so
   library sort and filter settings and home sections stay shared with the official clients.
@@ -61,9 +62,9 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 | `gradle.properties` | Fork application id and version |
 | `app/build.gradle.kts` | Application id from `fork.application.id`; search authorities and `app_id` derived from it; fork app name |
 | `app/src/main/res/xml/backup_rules.xml`, `backup_content.xml` | Don't back up the auth store (it holds access tokens); preference file names follow the fork id |
-| `auth/repository/SessionRepository.kt` | `destroyCurrentSession()` also clears the shared `ApiClient` credentials |
-| `integration/LeanbackChannelWorker.kt` | `clearPrograms()` helper |
-| `ui/shared/toolbar/MainToolbar.kt` | Clear launcher programs on switch user |
+| `auth/repository/SessionRepository.kt` | New `signOut()`: destroy the session and clear the shared `ApiClient` credentials (switch user, rejected login). Plain `destroyCurrentSession()` keeps them because it also runs when the app goes to the background and external or background playback still needs them |
+| `integration/LeanbackChannelWorker.kt` | `clearPrograms()` helper; skip publishing when the user changed during a run |
+| `ui/shared/toolbar/MainToolbar.kt` | Switch user calls `signOut()` and clears launcher programs |
 | `ui/browsing/SuggestedMoviesFragment.kt` | "Because you watched" only uses movies that were played |
 
 ## Updating to a new upstream release
@@ -72,12 +73,21 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 git fetch upstream --tags
 git branch release/v<old> master            # keep the old base
 git rebase --onto v<new> v<old> master      # replay fork commits onto the new tag
-# fix conflicts (rerere is enabled, so repeated conflicts resolve themselves), then:
+# fix conflicts (rerere is enabled, so repeated conflicts resolve themselves)
+# set jellyfin.version=<new>-fork.1 in gradle.properties and commit it, then:
 ./gradlew assembleDebug testDebugUnitTest
-# reset jellyfin.version to <new>-fork.1
 git push --force-with-lease origin master release/v<old>
 git push --force-with-lease github master release/v<old>
 ```
+
+## Known gaps
+
+- When "always authenticate" is on or auto sign-in is off, the app destroys the session every time it goes to
+  the background, but the launcher rows and the API client keep the last user. That needs a per-profile launcher
+  policy, which belongs with kids mode.
+- Switching user while music plays may lose the final playback report, because the client is cleared right after
+  the audio queue is.
+- The TV search provider can still return a result it started fetching before sign-out.
 
 ## Roadmap
 

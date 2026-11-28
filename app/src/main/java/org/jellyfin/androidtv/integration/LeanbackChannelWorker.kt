@@ -124,11 +124,15 @@ class LeanbackChannelWorker(
 		// Retry later if no authenticated user is found
 		!api.isUsable -> Result.retry()
 		else -> try {
+			// Fork: remember which user this run fetches for
+			val accessToken = api.accessToken
 			// Get next up episodes
 			val (resumeItems, nextUpItems) = getNextUpItems()
 			// Get latest media
 			val (latestEpisodes, latestMovies, latestMedia) = getLatestMedia()
 			val myMedia = getMyMedia()
+			// Fork: the user signed out or switched while fetching, don't publish their items
+			if (api.accessToken != accessToken) return Result.retry()
 			// Delete current items from the channels
 			context.contentResolver.delete(TvContractCompat.PreviewPrograms.CONTENT_URI, null, null)
 
