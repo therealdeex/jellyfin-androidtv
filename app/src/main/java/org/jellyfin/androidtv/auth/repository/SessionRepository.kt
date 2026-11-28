@@ -112,6 +112,9 @@ class SessionRepositoryImpl(
 	override fun destroyCurrentSession() {
 		Timber.i("Destroying current session")
 
+		// Fork: also drop the credentials from the shared API client, otherwise background
+		// users of it (launcher channels, TV search provider) keep acting as the old user
+		userApiClient.applySession(null)
 		userRepository.setCurrentUser(null)
 		serverRepository.setCurrentServer(null)
 		_currentSession.value = null

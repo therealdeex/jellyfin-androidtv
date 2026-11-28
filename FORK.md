@@ -1,0 +1,105 @@
+# Fork notes
+
+Personal fork of [jellyfin-androidtv](https://github.com/jellyfin/jellyfin-androidtv), based on upstream
+**stable releases**.
+
+| Remote     | Repository                                         |
+|------------|----------------------------------------------------|
+| `origin`   | Gitea `deex/jellyfin-androidtv`                    |
+| `github`   | GitHub `therealdeex/jellyfin-androidtv`            |
+| `upstream` | GitHub `jellyfin/jellyfin-androidtv` (read only)   |
+
+## Identity
+
+- Application id: `fork.application.id` in `gradle.properties` (`dev.deex.jellyfin.androidtv`, debug builds add
+  `.debug`). It installs next to the official app instead of over it. The Kotlin `namespace` stays
+  `org.jellyfin.androidtv`, so sources and `R` imports match upstream.
+- App name: `app/src/main/res/values/strings_fork.xml`.
+- Version: `jellyfin.version` in `gradle.properties`, as `<upstream version>-fork.<n>`. Bump `n` for every build
+  you install, and reset it to 1 on a new upstream release. Android only installs an update with a higher
+  version code.
+- The server-side display preference client ids (`jellyfin-androidtv`, `emby`) are unchanged on purpose, so
+  library sort and filter settings and home sections stay shared with the official clients.
+
+### Release signing
+
+Release builds are signed only when these four properties are set. Keep them outside the repo, for example in
+`~/.gradle/gradle.properties`:
+
+```properties
+keystore.file=/home/<you>/keys/jellyfin-fork.jks
+keystore.password=...
+signing.key.alias=jellyfin-fork
+signing.key.password=...
+```
+
+Create the key once (`keytool -genkeypair -v -keystore jellyfin-fork.jks -alias jellyfin-fork -keyalg RSA
+-keysize 4096 -validity 36500`) and back it up. Builds signed with a different key cannot update the installed
+app.
+
+Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
+`adb install -r app/build/outputs/apk/...`.
+
+## Conventions (keep rebases cheap)
+
+- Put new code in `org.jellyfin.androidtv.fork.*`. Register its Koin definitions in a `forkModule`
+  (`fork/di/ForkModule.kt`, added with the first feature that needs one) with a single line in
+  `di/KoinInitializer.kt`.
+- Put new strings in `values/strings_fork.xml`, never in `strings.xml`. Weblate rewrites that file and the
+  69 translations on every upstream release.
+- Prefer adding a new screen or destination over editing the large upstream Java classes
+  (`FullDetailsFragment`, `BrowseGridFragment`, `ItemRowAdapter`, `HomeRowsFragment`).
+- Mark every edit to an upstream file with a `// Fork:` comment and list the file below.
+- Kids mode relies on server-side restrictions: a separate Jellyfin user per child with max parental rating,
+  library access, tags and schedules set on the server. Client-side locks are a convenience on top, not the
+  security boundary.
+
+## Upstream files changed
+
+| File | Why |
+|------|-----|
+| `gradle.properties` | Fork application id and version |
+| `app/build.gradle.kts` | Application id from `fork.application.id`; search authorities and `app_id` derived from it; fork app name |
+| `app/src/main/res/xml/backup_rules.xml`, `backup_content.xml` | Don't back up the auth store (it holds access tokens); preference file names follow the fork id |
+| `auth/repository/SessionRepository.kt` | `destroyCurrentSession()` also clears the shared `ApiClient` credentials |
+| `integration/LeanbackChannelWorker.kt` | `clearPrograms()` helper |
+| `ui/shared/toolbar/MainToolbar.kt` | Clear launcher programs on switch user |
+| `ui/browsing/SuggestedMoviesFragment.kt` | "Because you watched" only uses movies that were played |
+
+## Updating to a new upstream release
+
+```sh
+git fetch upstream --tags
+git branch release/v<old> master            # keep the old base
+git rebase --onto v<new> v<old> master      # replay fork commits onto the new tag
+# fix conflicts (rerere is enabled, so repeated conflicts resolve themselves), then:
+./gradlew assembleDebug testDebugUnitTest
+# reset jellyfin.version to <new>-fork.1
+git push --force-with-lease origin master release/v<old>
+git push --force-with-lease github master release/v<old>
+```
+
+## Roadmap
+
+This is the result of a three-model audit (Claude Opus 5.5, GPT-6.2 Sol, Kimi K3.1 Pro) of upstream v0.20.1.
+
+Foundation that lands with its first feature, not ahead of it:
+- A session-scoped item query repository, cancelled when you leave the screen or switch user, using the light field
+  sets. It replaces the process-scoped `ItemRowAdapter` loading (`ItemRowAdapterHelper.kt`) for new screens.
+- Compose TV row and grid primitives with focus restore, built on `ui/base` and `:design`.
+- A per-user local preference store. `UserPreferences` is device-wide today, so every profile shares the
+  screensaver age limit, playback and auth settings.
+
+Features:
+- **Discovery and home:** Add home rows for "Because you watched", Recommended (`MoviesApi.getMovieRecommendations`)
+  and Favorites. Update rows in place on `UserDataChanged` instead of reloading them all. Improve search with
+  search hints and an empty-state (recent/suggested) view.
+- **Profiles and kids mode:** Fast profile switching. A kid flag per user. Parent re-auth or a PIN to leave a kid
+  profile or open settings; today any signed-in user can turn off "always authenticate". Per-profile screensaver
+  and launcher content, and a simplified kid home.
+- **Filtering and browse:** A Compose library grid with a filter sheet filled from `FilterApi.getQueryFilters`
+  (genre, year, rating, unwatched, 4K/HD, subtitles), a sort direction and an A–Z rail, saved per library.
+- **New home:** Hero/spotlight, user-arranged rows, and an artwork memory budget. `BackgroundService` keeps every
+  backdrop at full size today.
+- **Details:** A Compose details screen, plus a watchlist built on a per-user playlist.
+- **Engagement polish:** Watch Next tuning, post-play suggestions, next-up parity in the new player.
