@@ -161,7 +161,7 @@ class SessionRepositoryImpl(
 				serverRepository.setCurrentServer(server)
 			} catch (err: ApiClientException) {
 				Timber.e(err, "Unable to authenticate: bad response when getting user info")
-				// Fork: also drop the rejected credentials from the API client
+				// Fork: also drop the credentials of the session we failed to establish from the API client
 				signOut()
 				return false
 			}
