@@ -15,7 +15,6 @@ import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -25,7 +24,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.androidtv.auth.repository.UserRepository
 import org.jellyfin.androidtv.constant.CustomMessage
 import org.jellyfin.androidtv.constant.HomeSectionType
@@ -37,6 +35,7 @@ import org.jellyfin.androidtv.data.repository.NotificationsRepository
 import org.jellyfin.androidtv.data.repository.UserViewsRepository
 import org.jellyfin.androidtv.data.service.BackgroundService
 import org.jellyfin.androidtv.fork.home.HomeDiscoveryRows
+import org.jellyfin.androidtv.fork.home.HomeFragmentDiscoveryRow
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.UserSettingPreferences
 import org.jellyfin.androidtv.ui.GridButton
@@ -89,18 +88,15 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 	// Special rows
 	private val notificationsRow by lazy { NotificationsHomeFragmentRow(lifecycleScope, notificationsRepository) }
 	private val nowPlaying by lazy { HomeFragmentNowPlayingRow(lifecycleScope, playbackManager, mediaManager) }
+	// Fork: "Because you watched" and favorites rows, see FORK.md
+	private val discoveryRow by lazy { HomeFragmentDiscoveryRow(lifecycleScope, HomeDiscoveryRows(requireContext(), api)) }
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 
 		adapter = MutableObjectAdapter<Row>(PositionableListRowPresenter())
 
-		// Fork: discovery rows (see FORK.md), loaded in parallel with the other sections
-		val discovery = HomeDiscoveryRows(requireContext(), api)
-
 		lifecycleScope.launch(Dispatchers.IO) {
-			val discoveryRows = async { withTimeoutOrNull(3.seconds) { discovery.load() }.orEmpty() }
-
 			val currentUser = withTimeout(30.seconds) {
 				userRepository.currentUser.filterNotNull().first()
 			}
@@ -111,14 +107,10 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			// Make sure the rows are empty
 			val rows = mutableListOf<HomeFragmentRow>()
 
-			// Fork: discovery rows go after Next Up, or after Continue watching without Next Up, otherwise last
+			// Fork: discovery rows go after Next Up, or after Continue watching without Next Up, otherwise last.
+			// With a section shown twice they go after the last one.
 			val discoveryAfter = listOf(HomeSectionType.NEXT_UP, HomeSectionType.RESUME).firstOrNull { it in homesections }
-			var discoveryPending = true
-			suspend fun addDiscoveryRows() {
-				if (!discoveryPending) return
-				discoveryPending = false
-				rows.addAll(discoveryRows.await())
-			}
+			var discoveryIndex = -1
 
 			// Check for coroutine cancellation
 			if (!isActive) return@launch
@@ -128,17 +120,11 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 				HomeSectionType.LATEST_MEDIA -> rows.add(helper.loadRecentlyAdded(userViewsRepository.views.first()))
 				HomeSectionType.LIBRARY_TILES_SMALL -> rows.add(HomeFragmentViewsRow(small = false))
 				HomeSectionType.LIBRARY_BUTTONS -> rows.add(HomeFragmentViewsRow(small = true))
-				HomeSectionType.RESUME -> {
-					rows.add(helper.loadResumeVideo())
-					if (section == discoveryAfter) addDiscoveryRows()
-				}
+				HomeSectionType.RESUME -> rows.add(helper.loadResumeVideo()).also { if (section == discoveryAfter) discoveryIndex = rows.size } // Fork
 				HomeSectionType.RESUME_AUDIO -> rows.add(helper.loadResumeAudio())
 				HomeSectionType.RESUME_BOOK -> Unit // Books are not (yet) supported
 				HomeSectionType.ACTIVE_RECORDINGS -> rows.add(helper.loadLatestLiveTvRecordings())
-				HomeSectionType.NEXT_UP -> {
-					rows.add(helper.loadNextUp())
-					if (section == discoveryAfter) addDiscoveryRows()
-				}
+				HomeSectionType.NEXT_UP -> rows.add(helper.loadNextUp()).also { if (section == discoveryAfter) discoveryIndex = rows.size } // Fork
 				HomeSectionType.LIVE_TV -> if (currentUser.policy?.enableLiveTvAccess == true) {
 					rows.add(HomeFragmentLiveTVRow(requireActivity(), userRepository))
 					rows.add(helper.loadOnNow())
@@ -146,7 +132,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 
 				HomeSectionType.NONE -> Unit
 			}
-			addDiscoveryRows() // Fork: when neither section is shown
+			rows.add(if (discoveryIndex >= 0) discoveryIndex else rows.size, discoveryRow) // Fork
 
 			// Add sections to layout
 			withContext(Dispatchers.Main) {
@@ -224,6 +210,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			//Re-retrieve anything that needs it but delay slightly so we don't take away gui landing
 			refreshCurrentItem()
 			refreshRows()
+			discoveryRow.refresh() // Fork: pick up newly watched titles
 		} else {
 			justLoaded = false
 		}

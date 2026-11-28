@@ -1,13 +1,17 @@
 package org.jellyfin.androidtv.fork.home
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.constant.ChangeTriggerType
 import org.jellyfin.androidtv.constant.QueryType
 import org.jellyfin.androidtv.data.repository.ItemRepository
 import org.jellyfin.androidtv.ui.browsing.BrowseRowDef
 import org.jellyfin.androidtv.ui.home.HomeFragmentBrowseRowDefRow
 import org.jellyfin.androidtv.ui.home.HomeFragmentRow
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.exception.ApiClientException
 import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -30,37 +34,49 @@ class HomeDiscoveryRows(
 	private val context: Context,
 	private val api: ApiClient,
 ) {
-	suspend fun load(): List<HomeFragmentRow> = buildList {
-		runCatching { addAll(becauseYouWatched()) }.onFailure { Timber.w(it, "Unable to load because you watched rows") }
-		add(favorites())
-	}
-
-	private suspend fun becauseYouWatched(): List<HomeFragmentRow> {
-		val recentlyWatched = api.itemsApi.getItems(
-			includeItemTypes = setOf(BaseItemKind.MOVIE, BaseItemKind.EPISODE),
-			isPlayed = true,
-			sortBy = setOf(ItemSortBy.DATE_PLAYED),
-			sortOrder = setOf(SortOrder.DESCENDING),
-			recursive = true,
-			limit = RECENTLY_WATCHED_LIMIT,
-			enableImages = false,
-			enableTotalRecordCount = false,
-		).content.items
-
-		return recentlyWatched.becauseYouWatchedSeeds(BECAUSE_YOU_WATCHED_ROWS).map { seed ->
-			val query = GetSimilarItemsRequest(
-				itemId = seed.id,
-				fields = ItemRepository.browseFields,
-				limit = SIMILAR_LIMIT,
-			)
-
-			HomeFragmentBrowseRowDefRow(
-				BrowseRowDef(context.getString(R.string.because_you_watched, seed.name), query, seed.queryType)
-			)
+	/**
+	 * The titles to show "Because you watched" rows for, or null when they could not be loaded.
+	 */
+	suspend fun loadSeeds(): List<BecauseYouWatchedSeed>? = try {
+		withContext(Dispatchers.IO) {
+			// Page through the watch history, a binge of one series can fill a whole page
+			val history = mutableListOf<BaseItemDto>()
+			var seeds: List<BecauseYouWatchedSeed>
+			do {
+				val page = api.itemsApi.getItems(
+					includeItemTypes = setOf(BaseItemKind.MOVIE, BaseItemKind.EPISODE),
+					isPlayed = true,
+					sortBy = setOf(ItemSortBy.DATE_PLAYED),
+					sortOrder = setOf(SortOrder.DESCENDING),
+					recursive = true,
+					startIndex = history.size,
+					limit = HISTORY_PAGE_SIZE,
+					enableImages = false,
+					enableTotalRecordCount = false,
+				).content.items
+				history += page
+				seeds = history.becauseYouWatchedSeeds(BECAUSE_YOU_WATCHED_ROWS)
+			} while (seeds.size < BECAUSE_YOU_WATCHED_ROWS && page.size == HISTORY_PAGE_SIZE && history.size < HISTORY_MAX)
+			seeds
 		}
+	} catch (err: ApiClientException) {
+		Timber.w(err, "Unable to load because you watched seeds")
+		null
 	}
 
-	private fun favorites(): HomeFragmentRow {
+	fun becauseYouWatched(seed: BecauseYouWatchedSeed): HomeFragmentRow {
+		val query = GetSimilarItemsRequest(
+			itemId = seed.id,
+			fields = ItemRepository.browseFields,
+			limit = SIMILAR_LIMIT,
+		)
+
+		return HomeFragmentBrowseRowDefRow(
+			BrowseRowDef(context.getString(R.string.because_you_watched, seed.name), query, seed.queryType)
+		)
+	}
+
+	fun favorites(): HomeFragmentRow {
 		val query = GetItemsRequest(
 			isFavorite = true,
 			includeItemTypes = setOf(BaseItemKind.MOVIE, BaseItemKind.SERIES),
@@ -72,18 +88,26 @@ class HomeDiscoveryRows(
 			enableTotalRecordCount = false,
 		)
 
-		return HomeFragmentBrowseRowDefRow(BrowseRowDef(context.getString(R.string.lbl_favorites), query, FAVORITES_LIMIT))
+		return HomeFragmentBrowseRowDefRow(
+			BrowseRowDef(
+				context.getString(R.string.lbl_favorites),
+				query,
+				FAVORITES_LIMIT,
+				arrayOf(ChangeTriggerType.FavoriteUpdate, ChangeTriggerType.LibraryUpdated),
+			)
+		)
 	}
 
 	companion object {
-		private const val RECENTLY_WATCHED_LIMIT = 20
+		private const val HISTORY_PAGE_SIZE = 50
+		private const val HISTORY_MAX = 200
 		private const val BECAUSE_YOU_WATCHED_ROWS = 2
 		private const val SIMILAR_LIMIT = 20
 		private const val FAVORITES_LIMIT = 40
 	}
 }
 
-internal data class BecauseYouWatchedSeed(
+data class BecauseYouWatchedSeed(
 	val id: UUID,
 	val name: String,
 	val queryType: QueryType,
