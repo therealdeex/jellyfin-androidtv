@@ -30,6 +30,8 @@ class SuggestedMoviesFragment : EnhancedBrowseFragment() {
 					includeItemTypes = setOf(BaseItemKind.MOVIE),
 					sortOrder = setOf(SortOrder.DESCENDING),
 					sortBy = setOf(ItemSortBy.DATE_PLAYED),
+					// Fork: only seed "Because you watched" with movies that were actually played
+					isPlayed = true,
 					limit = 8,
 					recursive = true,
 				).content

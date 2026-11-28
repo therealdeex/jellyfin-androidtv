@@ -14,7 +14,9 @@ android {
 		targetSdk = libs.versions.android.targetSdk.get().toInt()
 
 		// Release version
-		applicationId = namespace
+		// Fork: own application id so the build installs next to (not over) the official app.
+		// Keep `namespace` unchanged so sources and R references match upstream.
+		applicationId = getProperty("fork.application.id") ?: namespace
 		versionName = project.getVersionName()
 		versionCode = getVersionCode(versionName!!)
 	}
@@ -58,12 +60,14 @@ android {
 			proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
 
 			// Set package names used in various XML files
-			resValue("string", "app_id", namespace!!)
-			resValue("string", "app_search_suggest_authority", "${namespace}.content")
-			resValue("string", "app_search_suggest_intent_data", "content://${namespace}.content/intent")
+			// Fork: derive from the application id, which the manifest providers also use
+			val appId = defaultConfig.applicationId!!
+			resValue("string", "app_id", appId)
+			resValue("string", "app_search_suggest_authority", "${appId}.content")
+			resValue("string", "app_search_suggest_intent_data", "content://${appId}.content/intent")
 
 			// Set flavored application name
-			resValue("string", "app_name", "@string/app_name_release")
+			resValue("string", "app_name", "@string/app_name_fork_release")
 
 			buildConfigField("boolean", "DEVELOPMENT", "false")
 
@@ -75,12 +79,14 @@ android {
 			applicationIdSuffix = ".debug"
 
 			// Set package names used in various XML files
-			resValue("string", "app_id", namespace + applicationIdSuffix)
-			resValue("string", "app_search_suggest_authority", "${namespace + applicationIdSuffix}.content")
-			resValue("string", "app_search_suggest_intent_data", "content://${namespace + applicationIdSuffix}.content/intent")
+			// Fork: derive from the application id, which the manifest providers also use
+			val appId = defaultConfig.applicationId + applicationIdSuffix
+			resValue("string", "app_id", appId)
+			resValue("string", "app_search_suggest_authority", "${appId}.content")
+			resValue("string", "app_search_suggest_intent_data", "content://${appId}.content/intent")
 
 			// Set flavored application name
-			resValue("string", "app_name", "@string/app_name_debug")
+			resValue("string", "app_name", "@string/app_name_fork_debug")
 
 			buildConfigField("boolean", "DEVELOPMENT", (defaultConfig.versionCode!! < 100).toString())
 		}

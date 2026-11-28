@@ -1,18 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- Stored servers & users (without access tokens) -->
-        <include
-            domain="file"
-            path="authentication_store.json" />
+        <!-- Fork: the authentication store is not backed up because it contains access tokens -->
 
-        <!-- UserPreferences -->
+        <!-- UserPreferences (default shared preferences, named after the fork application id) -->
         <include
             domain="sharedpref"
-            path="org.jellyfin.androidtv_preferences" />
+            path="dev.deex.jellyfin.androidtv_preferences" />
         <include
             domain="sharedpref"
-            path="org.jellyfin.androidtv.debug_preferences" />
+            path="dev.deex.jellyfin.androidtv.debug_preferences" />
         <!-- SystemPreferences -->
         <include
             domain="sharedpref"
@@ -23,18 +20,15 @@
             path="AuthenticationPreferences" />
     </cloud-backup>
     <device-transfer>
-        <!-- Stored servers & users (without access tokens) -->
-        <include
-            domain="file"
-            path="authentication_store.json" />
+        <!-- Fork: the authentication store is not backed up because it contains access tokens -->
 
-        <!-- UserPreferences -->
+        <!-- UserPreferences (default shared preferences, named after the fork application id) -->
         <include
             domain="sharedpref"
-            path="org.jellyfin.androidtv_preferences" />
+            path="dev.deex.jellyfin.androidtv_preferences" />
         <include
             domain="sharedpref"
-            path="org.jellyfin.androidtv.debug_preferences" />
+            path="dev.deex.jellyfin.androidtv.debug_preferences" />
         <!-- SystemPreferences -->
         <include
             domain="sharedpref"
