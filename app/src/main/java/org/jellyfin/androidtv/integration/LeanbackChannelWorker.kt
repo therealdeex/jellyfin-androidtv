@@ -91,6 +91,18 @@ class LeanbackChannelWorker(
 					.build()
 			).await()
 		}
+
+		/**
+		 * Fork: remove every program this app published (preview channel items and Watch Next)
+		 * while keeping the channels, so a previous user's items don't stay on the launcher
+		 * after switching users. The next worker run for the new user publishes fresh content.
+		 */
+		fun clearPrograms(context: Context) {
+			if (!isAvailable(context)) return
+
+			context.contentResolver.delete(TvContractCompat.PreviewPrograms.CONTENT_URI, null, null)
+			context.contentResolver.delete(WatchNextPrograms.CONTENT_URI, null, null)
+		}
 	}
 
 	private val api by inject<ApiClient>()

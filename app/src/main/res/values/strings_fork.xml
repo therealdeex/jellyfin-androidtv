@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork-only strings. Kept out of strings.xml so upstream translation updates never conflict. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name_fork_release" translatable="false" tools:ignore="UnusedResources">Jellyfin Deex</string>
+    <string name="app_name_fork_debug" translatable="false" tools:ignore="UnusedResources">Jellyfin Deex Debug</string>
+</resources>
