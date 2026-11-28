@@ -26,6 +26,8 @@ import androidx.work.WorkerParameters
 import androidx.work.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.data.repository.ItemRepository
@@ -76,6 +78,12 @@ class LeanbackChannelWorker(
 		private const val CHANNEL_STORE_NAME = "leanback_channels"
 
 		/**
+		 * Fork: held while publishing programs and while [clearPrograms] runs, so a run that started
+		 * before a sign-out can't insert the old user's programs after they were cleared.
+		 */
+		private val publishLock = Mutex()
+
+		/**
 		 * Check if the app can use Android TV home screen channels on this device.
 		 */
 		fun isAvailable(context: Context) = AndroidVersion.isAtLeastO &&
@@ -97,11 +105,13 @@ class LeanbackChannelWorker(
 		 * while keeping the channels, so a previous user's items don't stay on the launcher
 		 * after switching users. The next worker run for the new user publishes fresh content.
 		 */
-		fun clearPrograms(context: Context) {
+		suspend fun clearPrograms(context: Context) {
 			if (!isAvailable(context)) return
 
-			context.contentResolver.delete(TvContractCompat.PreviewPrograms.CONTENT_URI, null, null)
-			context.contentResolver.delete(WatchNextPrograms.CONTENT_URI, null, null)
+			publishLock.withLock {
+				context.contentResolver.delete(TvContractCompat.PreviewPrograms.CONTENT_URI, null, null)
+				context.contentResolver.delete(WatchNextPrograms.CONTENT_URI, null, null)
+			}
 		}
 	}
 
@@ -131,7 +141,8 @@ class LeanbackChannelWorker(
 			// Get latest media
 			val (latestEpisodes, latestMovies, latestMedia) = getLatestMedia()
 			val myMedia = getMyMedia()
-			// Fork: the user signed out or switched while fetching, don't publish their items
+			// Fork: publish under the lock, and not at all when the user signed out or switched while fetching
+			publishLock.lock(owner = this@LeanbackChannelWorker)
 			if (api.accessToken != accessToken) return Result.retry()
 			// Delete current items from the channels
 			context.contentResolver.delete(TvContractCompat.PreviewPrograms.CONTENT_URI, null, null)
@@ -212,6 +223,9 @@ class LeanbackChannelWorker(
 			Timber.e(err, "SDK error, trying again later")
 
 			Result.retry()
+		} finally {
+			// Fork: release the publish lock taken above
+			if (publishLock.holdsLock(this@LeanbackChannelWorker)) publishLock.unlock(this@LeanbackChannelWorker)
 		}
 	}
 

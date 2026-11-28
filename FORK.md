@@ -63,7 +63,7 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 | `app/build.gradle.kts` | Application id from `fork.application.id`; search authorities and `app_id` derived from it; fork app name |
 | `app/src/main/res/xml/backup_rules.xml`, `backup_content.xml` | Don't back up the auth store (it holds access tokens); preference file names follow the fork id |
 | `auth/repository/SessionRepository.kt` | New `signOut()`: destroy the session and clear the shared `ApiClient` credentials (switch user, rejected login). Plain `destroyCurrentSession()` keeps them because it also runs when the app goes to the background and external or background playback still needs them |
-| `integration/LeanbackChannelWorker.kt` | `clearPrograms()` helper; skip publishing when the user changed during a run |
+| `integration/LeanbackChannelWorker.kt` | `clearPrograms()` helper; publishing and clearing share a lock, and a run skips publishing when the user changed while it fetched |
 | `ui/shared/toolbar/MainToolbar.kt` | Switch user calls `signOut()` and clears launcher programs |
 | `ui/browsing/SuggestedMoviesFragment.kt` | "Because you watched" only uses movies that were played |
 
