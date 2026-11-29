@@ -119,7 +119,15 @@ Features:
 - **New home:** Done: a spotlight row at the top of home (`fork/home/HomeFragmentSpotlightRow.kt`) with large
   cards for the six newest unwatched movies and series that have a backdrop, and backdrops requested at screen
   width. On Jellyfin 10.11 `isPlayed` does not filter series, so the row drops watched titles itself. Its card
-  scrim stays a two color gradient: the API 36 Android TV emulator crashes drawing a three stop one. Next: let
+  scrim stays a two color gradient: the API 36 Android TV emulator crashes drawing a three stop one.
+  Spotlight cards preview YouTube trailers via the official IFrame player in a WebView after 1.5 seconds of
+  continuous focus, muted. The player occupies an unobscured inset 16:9 area on the right with no overlays;
+  the left strip keeps the title/logo and details. The origin and widget referrer are
+  `https://<applicationId>/` (including the debug suffix). A single process-wide controller owns one WebView,
+  never preloads, and destroys it on focus loss, rebind, pause, screensaver, memory pressure, end or error.
+  Low RAM devices and player areas smaller than 200×200 skip previews; failures are remembered for the process, with a 12 second startup watchdog
+  and a compile-time kill switch. Deferred: full-screen in-app trailers from the details button, local-trailer
+  previews, and a user setting. Next: let
   users turn it off and arrange rows, with fork settings in their own display preferences (`"deexfin"`), never
   new `HomeSectionType` values in the `usersettings` preferences the official clients share. Keep only the
   current and next backdrop decoded.
@@ -129,10 +137,10 @@ Features:
 - **Playback flow:** A next episode card when the credits (outro segment) start, or in the last 30 seconds without
   one; today Next Up only shows after the file ends (`PlaybackController.java`). Similar titles after a movie.
   Build on the legacy player: the new one is off by default, has no Next Up and always skips intros.
-- **Engagement polish:** Watch Next tuning. Optional muted previews of local trailers only (remote trailers are
-  YouTube links), off on low RAM devices. A pause screen with cast and chapter.
+- **Engagement polish:** Watch Next tuning. Optional local-trailer previews, off on low RAM devices. A pause
+  screen with cast and chapter.
 
-Not feasible with Jellyfin data: inline YouTube trailers, preview clips on cards, a real Top 10 (no cross-user
+Not feasible with Jellyfin data: arbitrary preview clips without trailers, a real Top 10 (no cross-user
 ranking without the Playback Reporting plugin; use honest rows such as Top rated), scene-aware X-Ray, and several
 profiles inside one Jellyfin user. Skip intro and credits already work through media segments, filled by a server
 plugin such as Intro Skipper.

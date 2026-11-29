@@ -21,6 +21,7 @@ import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
+import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
@@ -119,7 +120,7 @@ class HomeFragmentSpotlightRow(
 			recursive = true,
 			sortBy = setOf(ItemSortBy.DATE_CREATED),
 			sortOrder = setOf(SortOrder.DESCENDING),
-			fields = ItemRepository.browseFields,
+			fields = ItemRepository.browseFields + ItemFields.REMOTE_TRAILERS,
 			imageTypeLimit = 1,
 			limit = CANDIDATE_PAGE_SIZE,
 			enableTotalRecordCount = false,

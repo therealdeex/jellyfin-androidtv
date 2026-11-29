@@ -4,6 +4,8 @@ import android.content.Context
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.widget.ImageView
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +24,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
@@ -43,6 +47,10 @@ import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.fork.trailer.SpotlightTrailerSurface
+import org.jellyfin.androidtv.fork.trailer.TrailerPreviewController
+import org.jellyfin.androidtv.fork.trailer.rememberTrailerContainer
+import org.jellyfin.androidtv.fork.trailer.spotlightTrailerPlaying
 import org.jellyfin.androidtv.ui.base.JellyfinTheme
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.composable.AsyncImage
@@ -85,12 +93,16 @@ class SpotlightPresenter : Presenter() {
 
 	override fun onBindViewHolder(viewHolder: ViewHolder, item: Any?) {
 		if (viewHolder !is SpotlightViewHolder) return
+		TrailerPreviewController.stop(viewHolder)
+		viewHolder.binding.value++
 		viewHolder.item.value = (item as? BaseRowItem)?.baseItem
 		viewHolder.focused.value = viewHolder.view.isFocused
 	}
 
 	override fun onUnbindViewHolder(viewHolder: ViewHolder) {
 		if (viewHolder !is SpotlightViewHolder) return
+		TrailerPreviewController.stop(viewHolder)
+		viewHolder.binding.value++
 		viewHolder.item.value = null
 		viewHolder.focused.value = false
 	}
@@ -98,20 +110,26 @@ class SpotlightPresenter : Presenter() {
 	private class SpotlightViewHolder(composeView: ComposeView) : ViewHolder(composeView) {
 		val item = MutableStateFlow<BaseItemDto?>(null)
 		val focused = MutableStateFlow(false)
+		val binding = MutableStateFlow(0L)
 
 		init {
 			composeView.setContent {
 				val item by item.collectAsState()
 				val focused by focused.collectAsState()
-				item?.let { SpotlightCard(it, focused) }
+				val binding by binding.collectAsState()
+				item?.let { SpotlightCard(it, focused, this, binding) }
 			}
-			composeView.onFocusChangeListener = { _, hasFocus -> focused.value = hasFocus }
+			composeView.onFocusChangeListener = { _, hasFocus ->
+				if (!hasFocus) TrailerPreviewController.stop(this)
+				binding.value++
+				focused.value = hasFocus
+			}
 		}
 	}
 }
 
 @Composable
-private fun SpotlightCard(item: BaseItemDto, focused: Boolean) {
+private fun SpotlightCard(item: BaseItemDto, focused: Boolean, owner: Any, binding: Long) {
 	val api = koinInject<ApiClient>()
 	val context = LocalContext.current
 	val density = LocalDensity.current
@@ -119,6 +137,12 @@ private fun SpotlightCard(item: BaseItemDto, focused: Boolean) {
 	// Wide enough to lead the screen, narrow enough that the next title and the row below still show
 	val cardWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() } * CARD_WIDTH_FRACTION
 	val cardHeight = cardWidth / CARD_ASPECT_RATIO
+	val container = rememberTrailerContainer()
+	val playing = spotlightTrailerPlaying(item, focused, owner, binding, container)
+	val videoHeight = cardHeight - PLAYER_INSET * 2
+	val videoWidth = videoHeight * BACKDROP_ASPECT_RATIO
+	val infoWidth = if (playing) (cardWidth - videoWidth - PLAYER_INSET) / cardWidth else INFO_WIDTH_FRACTION
+	val overviewAlpha by animateFloatAsState(if (playing) 0f else 1f, tween(OVERVIEW_FADE_MS), label = "overview")
 
 	val backdrop = item.itemBackdropImages.firstOrNull()
 	val logo = item.itemImages[ImageType.LOGO]
@@ -131,7 +155,11 @@ private fun SpotlightCard(item: BaseItemDto, focused: Boolean) {
 			.background(JellyfinTheme.colorScheme.surface, shape)
 			.then(if (focused) Modifier.border(2.dp, Tokens.Color.colorWhite, shape) else Modifier)
 	) {
-		if (backdrop != null) {
+		SpotlightTrailerSurface(
+			container,
+			Modifier.align(Alignment.CenterEnd).padding(end = PLAYER_INSET).size(videoWidth, videoHeight),
+		)
+		if (!playing && backdrop != null) {
 			AsyncImage(
 				url = backdrop.getUrl(api, maxWidth = with(density) { cardWidth.roundToPx() }),
 				blurHash = backdrop.blurHash,
@@ -143,7 +171,7 @@ private fun SpotlightCard(item: BaseItemDto, focused: Boolean) {
 
 		// Darken the text side so it stays readable on any backdrop: solid behind the text, then a fade. Keep the
 		// fade a two color gradient, the Android TV emulator (API 36) crashes drawing a three stop one.
-		Row(modifier = Modifier.fillMaxSize()) {
+		if (!playing) Row(modifier = Modifier.fillMaxSize()) {
 			val scrim = Color.Black.copy(alpha = SCRIM_ALPHA)
 			Box(
 				modifier = Modifier
@@ -159,12 +187,19 @@ private fun SpotlightCard(item: BaseItemDto, focused: Boolean) {
 			)
 		}
 
-		SpotlightInfo(item, logo, details)
+		if (playing) Box(Modifier.fillMaxHeight().fillMaxWidth(infoWidth).background(Color.Black))
+		SpotlightInfo(item, logo, details, infoWidth, overviewAlpha)
 	}
 }
 
 @Composable
-private fun SpotlightInfo(item: BaseItemDto, logo: JellyfinImage?, details: String) {
+private fun SpotlightInfo(
+	item: BaseItemDto,
+	logo: JellyfinImage?,
+	details: String,
+	infoWidth: Float,
+	overviewAlpha: Float,
+) {
 	val api = koinInject<ApiClient>()
 	val density = LocalDensity.current
 
@@ -172,7 +207,8 @@ private fun SpotlightInfo(item: BaseItemDto, logo: JellyfinImage?, details: Stri
 		verticalArrangement = Arrangement.spacedBy(6.dp, alignment = Alignment.Bottom),
 		modifier = Modifier
 			.fillMaxHeight()
-			.fillMaxWidth(INFO_WIDTH_FRACTION)
+			.fillMaxWidth(infoWidth)
+			.clipToBounds()
 			.padding(20.dp),
 	) {
 		if (logo != null) {
@@ -209,6 +245,7 @@ private fun SpotlightInfo(item: BaseItemDto, logo: JellyfinImage?, details: Stri
 		item.overview?.let { overview ->
 			Text(
 				text = overview,
+				modifier = Modifier.alpha(overviewAlpha),
 				color = Tokens.Color.colorWhite.copy(alpha = OVERVIEW_ALPHA),
 				fontSize = 13.sp,
 				lineHeight = 18.sp,
@@ -219,6 +256,9 @@ private fun SpotlightInfo(item: BaseItemDto, logo: JellyfinImage?, details: Stri
 	}
 }
 
+private val PLAYER_INSET = 4.dp
+
+private const val OVERVIEW_FADE_MS = 300
 private const val CARD_WIDTH_FRACTION = 0.58f
 private const val CARD_ASPECT_RATIO = 2.5f
 private const val LOGO_HEIGHT = 64
