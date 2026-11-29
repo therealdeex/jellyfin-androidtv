@@ -104,11 +104,12 @@ Foundation that lands with its first feature, not ahead of it:
 Features:
 - **Discovery and home:** Done: home rows for "Because you watched" (the two most recently watched movies or
   series, using similar items) and Favorites. Not used: `MoviesApi.getMovieRecommendations`, which on Jellyfin
-  10.11 returns every movie in name order for each category. The rows are inserted once loaded, so the rest of home doesn't wait for
-  them, and the "Because you watched" titles are re-checked whenever home resumes. Next: let users turn the rows
-  off, hide already watched titles from similar items, show the Favorites row again when the first favorite is
-  added while home is open, update rows in place on `UserDataChanged` instead of reloading them all, and improve
-  search with search hints and an empty-state (recent/suggested) view.
+  10.11 returns every movie in name order for each category. Favorites shows right away and the "Because you
+  watched" rows are inserted above it once loaded, so the rest of home doesn't wait for them. Their titles are
+  re-checked whenever home resumes. Next: let users turn the rows off, hide already watched titles from similar
+  items, show the Favorites row again when the first favorite is added while home is open, update rows in place
+  on `UserDataChanged` instead of reloading them all, and improve search with search hints and an empty-state
+  (recent/suggested) view.
 - **Profiles and kids mode:** Fast profile switching. A kid flag per user. Parent re-auth or a PIN to leave a kid
   profile or open settings; today any signed-in user can turn off "always authenticate". Per-profile screensaver
   and launcher content, and a simplified kid home.
