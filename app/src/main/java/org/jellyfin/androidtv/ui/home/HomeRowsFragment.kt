@@ -37,6 +37,7 @@ import org.jellyfin.androidtv.data.service.BackgroundService
 import org.jellyfin.androidtv.fork.home.HomeDiscoveryRows
 import org.jellyfin.androidtv.fork.home.HomeFragmentDiscoveryRow
 import org.jellyfin.androidtv.fork.home.HomeFragmentSpotlightRow
+import org.jellyfin.androidtv.fork.home.HomeRowPresenterSelector
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.UserSettingPreferences
 import org.jellyfin.androidtv.ui.GridButton
@@ -96,7 +97,8 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 
-		adapter = MutableObjectAdapter<Row>(PositionableListRowPresenter())
+		// Fork: the spotlight row gets its own presenter
+		adapter = MutableObjectAdapter<Row>(HomeRowPresenterSelector(PositionableListRowPresenter()))
 
 		lifecycleScope.launch(Dispatchers.IO) {
 			val currentUser = withTimeout(30.seconds) {
