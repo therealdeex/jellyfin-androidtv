@@ -24,6 +24,11 @@ object TrailerPreviewController {
 	const val TRAILER_PREVIEWS_ENABLED = true
 	private const val MIN_PLAYER_SIZE_DP = 200
 	private const val WATCHDOG_MS = 12_000L
+
+	// YT.PlayerState
+	private const val STATE_ENDED = 0
+	private const val STATE_PLAYING = 1
+	private const val STATE_BUFFERING = 3
 	private val main = Handler(Looper.getMainLooper())
 	private val failed = mutableSetOf<String>()
 	private var disabled = false
@@ -124,9 +129,11 @@ object TrailerPreviewController {
 		fun onState(state: Int) {
 			main.post {
 				if (token == generation) {
+					// Uncover the player once it buffers, so it is never hidden while it plays
 					when (state) {
-						1 -> active?.let { main.removeCallbacks(it.watchdog); it.playing(true) }
-						0 -> destroyActive()
+						STATE_BUFFERING -> active?.playing?.invoke(true)
+						STATE_PLAYING -> active?.let { main.removeCallbacks(it.watchdog); it.playing(true) }
+						STATE_ENDED -> destroyActive()
 					}
 				}
 			}
