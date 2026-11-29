@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -140,16 +141,23 @@ private fun SpotlightCard(item: BaseItemDto, focused: Boolean) {
 			)
 		}
 
-		// Darken the left side so the text stays readable on any backdrop. Keep it a two color gradient: the
-		// Android TV emulator (API 36) crashes drawing the three stop version.
-		Box(
-			modifier = Modifier
-				.fillMaxHeight()
-				.fillMaxWidth(SCRIM_WIDTH_FRACTION)
-				.background(
-					Brush.horizontalGradient(listOf(Color.Black.copy(alpha = SCRIM_ALPHA), Color.Transparent))
-				)
-		)
+		// Darken the text side so it stays readable on any backdrop: solid behind the text, then a fade. Keep the
+		// fade a two color gradient, the Android TV emulator (API 36) crashes drawing a three stop one.
+		Row(modifier = Modifier.fillMaxSize()) {
+			val scrim = Color.Black.copy(alpha = SCRIM_ALPHA)
+			Box(
+				modifier = Modifier
+					.fillMaxHeight()
+					.fillMaxWidth(INFO_WIDTH_FRACTION)
+					.background(scrim)
+			)
+			Box(
+				modifier = Modifier
+					.fillMaxHeight()
+					.fillMaxWidth(SCRIM_FADE_FRACTION)
+					.background(Brush.horizontalGradient(listOf(scrim, Color.Transparent)))
+			)
+		}
 
 		SpotlightInfo(item, logo, details)
 	}
@@ -216,8 +224,9 @@ private const val CARD_ASPECT_RATIO = 2.5f
 private const val LOGO_HEIGHT = 64
 private const val LOGO_ASPECT_RATIO = 3f
 private const val BACKDROP_ASPECT_RATIO = 16f / 9f
-private const val SCRIM_WIDTH_FRACTION = 0.75f
-private const val SCRIM_ALPHA = 0.9f
+// Of the width the solid part leaves
+private const val SCRIM_FADE_FRACTION = 0.6f
+private const val SCRIM_ALPHA = 0.85f
 private const val INFO_WIDTH_FRACTION = 0.55f
 private const val DETAILS_ALPHA = 0.8f
 private const val OVERVIEW_ALPHA = 0.9f

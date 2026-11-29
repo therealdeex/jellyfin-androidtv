@@ -91,6 +91,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 	private val nowPlaying by lazy { HomeFragmentNowPlayingRow(lifecycleScope, playbackManager, mediaManager) }
 	// Fork: "Because you watched" and favorites rows, see FORK.md
 	private val discoveryRow by lazy { HomeFragmentDiscoveryRow(lifecycleScope, HomeDiscoveryRows(requireContext(), api)) }
+	private val spotlightRow by lazy { HomeFragmentSpotlightRow(lifecycleScope, api) }
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -107,7 +108,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 
 			// Make sure the rows are empty
 			// Fork: the spotlight goes first, see FORK.md
-			val rows = mutableListOf<HomeFragmentRow>(HomeFragmentSpotlightRow(lifecycleScope, api))
+			val rows = mutableListOf<HomeFragmentRow>(spotlightRow)
 
 			// Fork: discovery rows go after Next Up, or after Continue watching without Next Up, otherwise last.
 			// With a section shown twice they go after the last one.
@@ -213,6 +214,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			refreshCurrentItem()
 			refreshRows()
 			discoveryRow.refresh() // Fork: pick up newly watched titles
+			spotlightRow.refresh() // Fork
 		} else {
 			justLoaded = false
 		}
