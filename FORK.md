@@ -127,7 +127,8 @@ Features:
   and relies on a hole punch the card's background covers. The origin and widget referrer are
   `https://<applicationId>/` (including the debug suffix). A single process-wide controller owns one WebView,
   never preloads, and destroys it on focus loss, rebind, pause, screensaver, memory pressure, end or error.
-  Low RAM devices and player areas smaller than 200×200 skip previews; failures are remembered for the process, with a 12 second startup watchdog
+  Memory pressure uses `ComponentCallbacks2`, which Android 14 and later no longer send to foreground apps, so there
+  the preview only stops on the other triggers. Low RAM devices and player areas smaller than 200×200 skip previews; failures are remembered for the process, with a 12 second startup watchdog
   and a compile-time kill switch. Deferred: full-screen in-app trailers from the details button, local-trailer
   previews, and a user setting. Next: let
   users turn it off and arrange rows, with fork settings in their own display preferences (`"deexfin"`), never
