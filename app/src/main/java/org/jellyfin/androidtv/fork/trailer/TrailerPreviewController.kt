@@ -28,7 +28,6 @@ object TrailerPreviewController {
 	// YT.PlayerState
 	private const val STATE_ENDED = 0
 	private const val STATE_PLAYING = 1
-	private const val STATE_BUFFERING = 3
 	private val main = Handler(Looper.getMainLooper())
 	private val failed = mutableSetOf<String>()
 	private var disabled = false
@@ -92,6 +91,8 @@ object TrailerPreviewController {
 			}
 			container.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 			web.context.applicationContext.registerComponentCallbacks(attempt)
+			// Uncover the player before it is asked to play, it must never play hidden
+			playing(true)
 			main.postDelayed(attempt.watchdog, WATCHDOG_MS)
 			val origin = "https://${BuildConfig.APPLICATION_ID}/"
 			web.loadDataWithBaseURL(origin, playerHtml(id, origin), "text/html", "utf-8", null)
@@ -129,10 +130,8 @@ object TrailerPreviewController {
 		fun onState(state: Int) {
 			main.post {
 				if (token == generation) {
-					// Uncover the player once it buffers, so it is never hidden while it plays
 					when (state) {
-						STATE_BUFFERING -> active?.playing?.invoke(true)
-						STATE_PLAYING -> active?.let { main.removeCallbacks(it.watchdog); it.playing(true) }
+						STATE_PLAYING -> active?.let { main.removeCallbacks(it.watchdog) }
 						STATE_ENDED -> destroyActive()
 					}
 				}
