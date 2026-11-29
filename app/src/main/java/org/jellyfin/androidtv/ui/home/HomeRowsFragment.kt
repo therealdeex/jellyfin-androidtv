@@ -36,6 +36,7 @@ import org.jellyfin.androidtv.data.repository.UserViewsRepository
 import org.jellyfin.androidtv.data.service.BackgroundService
 import org.jellyfin.androidtv.fork.home.HomeDiscoveryRows
 import org.jellyfin.androidtv.fork.home.HomeFragmentDiscoveryRow
+import org.jellyfin.androidtv.fork.home.HomeFragmentSpotlightRow
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.UserSettingPreferences
 import org.jellyfin.androidtv.ui.GridButton
@@ -105,7 +106,8 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			val homesections = userSettingPreferences.activeHomesections
 
 			// Make sure the rows are empty
-			val rows = mutableListOf<HomeFragmentRow>()
+			// Fork: the spotlight goes first, see FORK.md
+			val rows = mutableListOf<HomeFragmentRow>(HomeFragmentSpotlightRow(lifecycleScope, api))
 
 			// Fork: discovery rows go after Next Up, or after Continue watching without Next Up, otherwise last.
 			// With a section shown twice they go after the last one.
