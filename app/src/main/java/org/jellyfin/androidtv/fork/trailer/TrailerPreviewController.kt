@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
+import android.view.SurfaceView
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -72,6 +74,16 @@ object TrailerPreviewController {
 					}
 				}
 				addJavascriptInterface(PlayerEvents(token), "PreviewEvents")
+				// Some WebViews (Fire TV) play video in a SurfaceView behind the window and rely on the page to
+				// punch a hole, which our card's background covers. Put it above the window instead: the player
+				// area is inset and nothing else draws over it.
+				setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+					override fun onChildViewAdded(parent: View, child: View) {
+						if (child is SurfaceView) child.setZOrderOnTop(true)
+					}
+
+					override fun onChildViewRemoved(parent: View, child: View) = Unit
+				})
 			}
 			container.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 			web.context.applicationContext.registerComponentCallbacks(attempt)
