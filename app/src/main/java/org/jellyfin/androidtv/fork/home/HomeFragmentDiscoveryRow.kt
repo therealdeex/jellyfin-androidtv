@@ -53,20 +53,32 @@ class HomeFragmentDiscoveryRow(
 	private fun showSeeds(seeds: List<BecauseYouWatchedSeed>) {
 		val rowsAdapter = rowsAdapter ?: return
 
-		// Keep the rows of titles that are still shown, so focus doesn't jump. A new title is the
-		// most recently watched one, so its row goes above them.
+		// Reuse the rows of titles that are still shown, so focus stays on them, and put all rows in
+		// watch order. A row removed for having no similar items is created again.
 		val current = seedRows.orEmpty()
 		current.filterKeys { it !in seeds }.values.forEach(rowsAdapter::remove)
-		var index = current.filterKeys { it in seeds }.values
-			.map(rowsAdapter::indexOf)
-			.filter { it >= 0 }
-			.minOrNull()
-			?: seedsIndex()
+		val kept = current.filterValues { rowsAdapter.indexOf(it) >= 0 }
+		var index = kept.values.minOfOrNull(rowsAdapter::indexOf) ?: seedsIndex()
 
 		seedRows = buildMap {
 			for (seed in seeds) {
-				val row = current[seed] ?: add(discovery.becauseYouWatched(seed), index++)
-				if (row != null) put(seed, row)
+				val keptRow = kept[seed]
+				val row = if (keptRow != null) {
+					// Rows placed so far are above index, so a kept row not placed yet is at or below it
+					val at = rowsAdapter.indexOf(keptRow)
+					if (at != index) {
+						rowsAdapter.removeAt(at)
+						rowsAdapter.add(index, keptRow)
+					}
+					keptRow
+				} else {
+					add(discovery.becauseYouWatched(seed), index)
+				}
+
+				if (row != null) {
+					put(seed, row)
+					index++
+				}
 			}
 		}
 	}
