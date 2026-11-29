@@ -1,6 +1,6 @@
 # Fork notes
 
-Personal fork of [jellyfin-androidtv](https://github.com/jellyfin/jellyfin-androidtv), based on upstream
+**Deexfin** is a personal fork of [jellyfin-androidtv](https://github.com/jellyfin/jellyfin-androidtv), based on upstream
 **stable releases**.
 
 | Remote     | Repository                                         |
@@ -11,10 +11,13 @@ Personal fork of [jellyfin-androidtv](https://github.com/jellyfin/jellyfin-andro
 
 ## Identity
 
-- Application id: `fork.application.id` in `gradle.properties` (`dev.deex.jellyfin.androidtv`, debug builds add
+- Application id: `fork.application.id` in `gradle.properties` (`dev.deex.deexfin`, debug builds add
   `.debug`). It installs next to the official app instead of over it. The Kotlin `namespace` stays
   `org.jellyfin.androidtv`, so sources and `R` imports match upstream.
 - App name: `app/src/main/res/values/strings_fork.xml`.
+- Logo and launcher banner: the Jellyfin mark with a "Deexfin" wordmark (Lato Bold outlines) in
+  `drawable/app_logo.xml`, `drawable/app_banner_foreground.xml` and `mipmap-*/app_banner.png`. The PNGs are the
+  original mark composited with the new text. Some upstream strings still say Jellyfin (e.g. the search hint).
 - Version: `jellyfin.version` in `gradle.properties`, as `<upstream version>-fork.<n>`. Bump `n` for every build
   you install, and reset it to 1 on a new upstream release. Keep `n` at 98 or below, because the version code
   only has two digits for it. Android only installs an update with a higher
@@ -60,6 +63,7 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 | File | Why |
 |------|-----|
 | `gradle.properties` | Fork application id and version |
+| `drawable/app_logo.xml`, `drawable/app_banner_foreground.xml`, `mipmap-*/app_banner.png` | Deexfin wordmark |
 | `app/build.gradle.kts` | Application id from `fork.application.id`; search authorities and `app_id` derived from it; fork app name |
 | `app/src/main/res/xml/backup_rules.xml`, `backup_content.xml` | Don't back up the auth store (it holds access tokens); preference file names follow the fork id |
 | `auth/repository/SessionRepository.kt` | New `signOut()`: destroy the session and clear the shared `ApiClient` credentials (switch user, rejected login). Plain `destroyCurrentSession()` keeps them because it also runs when the app goes to the background and external or background playback still needs them |
