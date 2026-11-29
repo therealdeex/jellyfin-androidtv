@@ -66,7 +66,8 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 | `integration/LeanbackChannelWorker.kt` | `clearPrograms()` helper; publishing and clearing share a lock, and a run skips publishing when the user changed while it fetched |
 | `ui/shared/toolbar/MainToolbar.kt` | Switch user calls `signOut()` and clears launcher programs |
 | `ui/browsing/SuggestedMoviesFragment.kt` | "Because you watched" only uses movies that were played |
-| `ui/home/HomeRowsFragment.kt` | Adds the discovery rows (`fork/home/`) after Next Up, or after Continue watching without Next Up, otherwise last, and refreshes them on resume |
+| `ui/home/HomeRowsFragment.kt` | Adds the spotlight row (`fork/home/`) first, and the discovery rows after Next Up, or after Continue watching without Next Up, otherwise last, and refreshes them on resume |
+| `data/service/BackgroundService.kt` | Requests backdrops at screen width instead of full size |
 
 ## Updating to a new upstream release
 
@@ -115,7 +116,26 @@ Features:
   and launcher content, and a simplified kid home.
 - **Filtering and browse:** A Compose library grid with a filter sheet filled from `FilterApi.getQueryFilters`
   (genre, year, rating, unwatched, 4K/HD, subtitles), a sort direction and an A–Z rail, saved per library.
-- **New home:** Hero/spotlight, user-arranged rows, and an artwork memory budget. `BackgroundService` keeps every
-  backdrop at full size today.
-- **Details:** A Compose details screen, plus a watchlist built on a per-user playlist.
-- **Engagement polish:** Watch Next tuning, post-play suggestions, next-up parity in the new player.
+- **New home:** Done: a spotlight row at the top of home (`fork/home/HomeFragmentSpotlightRow.kt`) with large
+  cards for the six newest unwatched movies and series that have a backdrop, and backdrops requested at screen
+  width. On Jellyfin 10.11 `isPlayed` does not filter series, so the row drops watched titles itself. Its card
+  scrim stays a two color gradient: the API 36 Android TV emulator crashes drawing a three stop one. Next: let
+  users turn it off and arrange rows, with fork settings in their own display preferences (`"deexfin"`), never
+  new `HomeSectionType` values in the `usersettings` preferences the official clients share. Keep only the
+  current and next backdrop decoded.
+- **Details:** A Compose details screen for movies, series and episodes, opened only from the typed call sites in
+  `ItemLauncher.java` (`itemDetails(UUID)` also serves people and albums). My List is Favorites, not a playlist:
+  adding a series to a playlist adds its episodes.
+- **Playback flow:** A next episode card when the credits (outro segment) start, or in the last 30 seconds without
+  one; today Next Up only shows after the file ends (`PlaybackController.java`). Similar titles after a movie.
+  Build on the legacy player: the new one is off by default, has no Next Up and always skips intros.
+- **Engagement polish:** Watch Next tuning. Optional muted previews of local trailers only (remote trailers are
+  YouTube links), off on low RAM devices. A pause screen with cast and chapter.
+
+Not feasible with Jellyfin data: inline YouTube trailers, preview clips on cards, a real Top 10 (no cross-user
+ranking without the Playback Reporting plugin; use honest rows such as Top rated), scene-aware X-Ray, and several
+profiles inside one Jellyfin user. Skip intro and credits already work through media segments, filled by a server
+plugin such as Intro Skipper.
+
+Order agreed by a second three-model review aimed at a streaming-service feel: home (spotlight), playback flow,
+details, profiles and kids, then the optional extras.
