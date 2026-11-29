@@ -1,7 +1,6 @@
 package org.jellyfin.androidtv.fork.home
 
 import android.content.Context
-import androidx.leanback.widget.ListRow
 import androidx.leanback.widget.Row
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +47,7 @@ class HomeFragmentSpotlightRow(
 		val rowAdapter = SpotlightRowAdapter(context, rowsAdapter)
 		this.rowAdapter = rowAdapter
 		// No header, the cards speak for themselves
-		val row = ListRow(rowAdapter)
+		val row = SpotlightListRow(rowAdapter)
 		rowAdapter.row = row
 		rowsAdapter.add(row)
 		rowAdapter.Retrieve()

@@ -66,7 +66,7 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 | `integration/LeanbackChannelWorker.kt` | `clearPrograms()` helper; publishing and clearing share a lock, and a run skips publishing when the user changed while it fetched |
 | `ui/shared/toolbar/MainToolbar.kt` | Switch user calls `signOut()` and clears launcher programs |
 | `ui/browsing/SuggestedMoviesFragment.kt` | "Because you watched" only uses movies that were played |
-| `ui/home/HomeRowsFragment.kt` | Adds the spotlight row (`fork/home/`) first, and the discovery rows after Next Up, or after Continue watching without Next Up, otherwise last, and refreshes them on resume |
+| `ui/home/HomeRowsFragment.kt` | Adds the spotlight row (`fork/home/`) first, with its own row presenter (no focus zoom), and the discovery rows after Next Up, or after Continue watching without Next Up, otherwise last, and refreshes them on resume |
 | `data/service/BackgroundService.kt` | Requests backdrops at screen width instead of full size |
 
 ## Updating to a new upstream release
@@ -122,7 +122,9 @@ Features:
   scrim stays a two color gradient: the API 36 Android TV emulator crashes drawing a three stop one.
   Spotlight cards preview YouTube trailers via the official IFrame player in a WebView after 1.5 seconds of
   continuous focus, muted. The player occupies an unobscured inset 16:9 area on the right with no overlays;
-  the left strip keeps the title/logo and details. The origin and widget referrer are
+  the left strip keeps the title/logo and details. Spotlight cards don't zoom on focus, and the video's
+  SurfaceView is ordered above the window: Fire TV's WebView plays video in a SurfaceView that ignores view scale
+  and relies on a hole punch the card's background covers. The origin and widget referrer are
   `https://<applicationId>/` (including the debug suffix). A single process-wide controller owns one WebView,
   never preloads, and destroys it on focus loss, rebind, pause, screensaver, memory pressure, end or error.
   Low RAM devices and player areas smaller than 200×200 skip previews; failures are remembered for the process, with a 12 second startup watchdog
