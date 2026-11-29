@@ -6,6 +6,7 @@ import androidx.leanback.widget.Row
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.data.repository.ItemRepository
@@ -31,7 +32,8 @@ import timber.log.Timber
  * between titles, select opens the details and the play key plays, like any other home card.
  *
  * The row is an [ItemRowAdapter], so home refreshes it with the other rows when the server reports
- * changed user data or library content. It is removed when there is nothing to show.
+ * changed user data or library content, and [refresh] reloads it when home resumes. It is removed
+ * when there is nothing to show.
  *
  * Must be used from the main thread; [scope] should be the home fragment's lifecycle scope.
  */
@@ -39,13 +41,23 @@ class HomeFragmentSpotlightRow(
 	private val scope: CoroutineScope,
 	private val api: ApiClient,
 ) : HomeFragmentRow {
+	private var rowAdapter: SpotlightRowAdapter? = null
+
 	override fun addToRowsAdapter(context: Context, cardPresenter: CardPresenter, rowsAdapter: MutableObjectAdapter<Row>) {
 		val rowAdapter = SpotlightRowAdapter(context, rowsAdapter)
+		this.rowAdapter = rowAdapter
 		// No header, the cards speak for themselves
 		val row = ListRow(rowAdapter)
 		rowAdapter.row = row
 		rowsAdapter.add(row)
 		rowAdapter.Retrieve()
+	}
+
+	/**
+	 * Reload the titles, for example after returning from playback.
+	 */
+	fun refresh() {
+		rowAdapter?.Retrieve()
 	}
 
 	private inner class SpotlightRowAdapter(
@@ -56,10 +68,13 @@ class HomeFragmentSpotlightRow(
 		private var job: Job? = null
 
 		// Replaces the static item loading of the base class. No re-retrieve triggers are set, so
-		// home only calls this for a forced refresh.
+		// home only calls this for a forced refresh (from a background thread) and from [refresh].
 		override fun Retrieve() {
-			job?.cancel()
-			job = scope.launch {
+			scope.launch(Dispatchers.Main) {
+				// Only the newest load updates the row
+				job?.cancel()
+				job = coroutineContext.job
+
 				val items = loadSpotlightItems() ?: return@launch
 				val row = row ?: return@launch
 				if (items.isEmpty()) {
@@ -73,7 +88,15 @@ class HomeFragmentSpotlightRow(
 
 	private suspend fun loadSpotlightItems(): List<BaseItemDto>? = try {
 		withContext(Dispatchers.IO) {
-			api.itemsApi.getItems(spotlightQuery).content.items.spotlightItems()
+			// Page on, watched series can fill a whole page
+			val candidates = mutableListOf<BaseItemDto>()
+			var items: List<BaseItemDto>
+			do {
+				val page = api.itemsApi.getItems(spotlightQuery.copy(startIndex = candidates.size)).content.items
+				candidates += page
+				items = candidates.spotlightItems()
+			} while (items.size < SPOTLIGHT_LIMIT && page.size == CANDIDATE_PAGE_SIZE && candidates.size < CANDIDATE_MAX)
+			items
 		}
 	} catch (err: ApiClientException) {
 		Timber.w(err, "Unable to load spotlight items")
@@ -85,7 +108,8 @@ class HomeFragmentSpotlightRow(
 
 		// More than needed: on Jellyfin 10.11 isPlayed does not filter series, so watched series are
 		// dropped by spotlightItems()
-		private const val CANDIDATE_LIMIT = 20
+		private const val CANDIDATE_PAGE_SIZE = 20
+		private const val CANDIDATE_MAX = 100
 
 		val spotlightQuery = GetItemsRequest(
 			includeItemTypes = setOf(BaseItemKind.MOVIE, BaseItemKind.SERIES),
@@ -97,7 +121,7 @@ class HomeFragmentSpotlightRow(
 			sortOrder = setOf(SortOrder.DESCENDING),
 			fields = ItemRepository.browseFields,
 			imageTypeLimit = 1,
-			limit = CANDIDATE_LIMIT,
+			limit = CANDIDATE_PAGE_SIZE,
 			enableTotalRecordCount = false,
 		)
 	}
