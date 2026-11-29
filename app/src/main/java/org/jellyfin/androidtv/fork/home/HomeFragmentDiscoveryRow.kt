@@ -10,9 +10,10 @@ import org.jellyfin.androidtv.ui.presentation.CardPresenter
 import org.jellyfin.androidtv.ui.presentation.MutableObjectAdapter
 
 /**
- * Places the [HomeDiscoveryRows] at this row's position on the home screen once they are loaded,
- * so the other rows don't wait for them. [refresh] replaces the "Because you watched" rows when
- * the most recently watched titles changed.
+ * Places the [HomeDiscoveryRows] at this row's position on the home screen: Favorites right away,
+ * and the "Because you watched" rows above it once the watch history is loaded, so no other row
+ * waits for them. [refresh] updates the "Because you watched" rows when the most recently watched
+ * titles changed.
  *
  * Must be used from the main thread; [scope] should be the home fragment's lifecycle scope.
  */
@@ -26,8 +27,8 @@ class HomeFragmentDiscoveryRow(
 
 	// Rows above this one, the discovery rows go after the last of them that is still shown
 	private var rowsAbove: List<Row> = emptyList()
-	private var seeds: List<BecauseYouWatchedSeed>? = null
-	private var seedRows: List<Row> = emptyList()
+	private var favoritesRow: Row? = null
+	private var seedRows: Map<BecauseYouWatchedSeed, Row>? = null
 	private var job: Job? = null
 
 	override fun addToRowsAdapter(context: Context, cardPresenter: CardPresenter, rowsAdapter: MutableObjectAdapter<Row>) {
@@ -36,11 +37,8 @@ class HomeFragmentDiscoveryRow(
 		this.rowsAdapter = rowsAdapter
 		rowsAbove = rowsAdapter.toList()
 
-		job = scope.launch {
-			val seeds = discovery.loadSeeds().orEmpty()
-			showSeeds(seeds)
-			add(discovery.favorites(), insertIndex() + seedRows.size)
-		}
+		favoritesRow = add(discovery.favorites(), insertIndex())
+		job = scope.launch { showSeeds(discovery.loadSeeds().orEmpty()) }
 	}
 
 	fun refresh() {
@@ -48,18 +46,36 @@ class HomeFragmentDiscoveryRow(
 
 		job = scope.launch {
 			val seeds = discovery.loadSeeds() ?: return@launch
-			if (seeds != this@HomeFragmentDiscoveryRow.seeds) showSeeds(seeds)
+			if (seeds != seedRows?.keys?.toList()) showSeeds(seeds)
 		}
 	}
 
 	private fun showSeeds(seeds: List<BecauseYouWatchedSeed>) {
 		val rowsAdapter = rowsAdapter ?: return
-		seedRows.forEach(rowsAdapter::remove)
 
-		val index = insertIndex()
-		seedRows = seeds.mapIndexedNotNull { i, seed -> add(discovery.becauseYouWatched(seed), index + i) }
-		this.seeds = seeds
+		// Keep the rows of titles that are still shown, so focus doesn't jump. A new title is the
+		// most recently watched one, so its row goes above them.
+		val current = seedRows.orEmpty()
+		current.filterKeys { it !in seeds }.values.forEach(rowsAdapter::remove)
+		var index = current.filterKeys { it in seeds }.values
+			.map(rowsAdapter::indexOf)
+			.filter { it >= 0 }
+			.minOrNull()
+			?: seedsIndex()
+
+		seedRows = buildMap {
+			for (seed in seeds) {
+				val row = current[seed] ?: add(discovery.becauseYouWatched(seed), index++)
+				if (row != null) put(seed, row)
+			}
+		}
 	}
+
+	// Above Favorites while it is shown, otherwise at this row's position
+	private fun seedsIndex(): Int = favoritesRow
+		?.let { rowsAdapter?.indexOf(it) }
+		?.takeIf { it >= 0 }
+		?: insertIndex()
 
 	private fun insertIndex(): Int {
 		val rowsAdapter = rowsAdapter ?: return 0
