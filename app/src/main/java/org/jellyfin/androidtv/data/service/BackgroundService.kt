@@ -70,8 +70,10 @@ class BackgroundService(
 		_blurBackground.value = backdropBehavior == BackdropBehavior.BACKDROP_WITH_BLUR
 
 		// Get all backdrop urls
+		// Fork: ask the server for screen sized images, the originals can be 4K and every one is kept decoded
+		val maxWidth = context.resources.displayMetrics.widthPixels
 		val backdropUrls = (baseItem.itemBackdropImages + baseItem.parentBackdropImages)
-			.map { it.getUrl(api) }
+			.map { it.getUrl(api, maxWidth = maxWidth) }
 			.toSet()
 
 		loadBackgrounds(backdropUrls)
