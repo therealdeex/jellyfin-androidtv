@@ -128,8 +128,10 @@ Features:
   `https://<applicationId>/` (including the debug suffix). A single process-wide controller owns one WebView,
   never preloads, and destroys it on focus loss, rebind, pause, screensaver, memory pressure, end or error.
   Memory pressure uses `ComponentCallbacks2`, which Android 14 and later no longer send to foreground apps, so there
-  the preview only stops on the other triggers. Low RAM devices and player areas smaller than 200×200 skip previews; failures are remembered for the process, with a 12 second startup watchdog
-  and a compile-time kill switch. Deferred: full-screen in-app trailers from the details button, local-trailer
+  the preview only stops on the other triggers. Low RAM devices and player areas smaller than 200×200 skip previews. Every YouTube trailer the item lists is
+  tried in order: videos that can never play (YouTube errors 2, 100, 101, 150) are skipped for the process, while
+  network errors and the 12 second startup watchdog retry twice with a backoff and again on the next focus. A
+  WebView renderer crash pauses previews for a minute; a compile-time kill switch turns them off. Deferred: full-screen in-app trailers from the details button, local-trailer
   previews, and a user setting. Next: let
   users turn it off and arrange rows, with fork settings in their own display preferences (`"deexfin"`), never
   new `HomeSectionType` values in the `usersettings` preferences the official clients share. Keep only the
