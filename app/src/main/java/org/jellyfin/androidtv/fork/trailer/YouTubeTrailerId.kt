@@ -30,7 +30,18 @@ object YouTubeTrailerId {
 		null
 	}
 	private fun isWebUrl(uri: URI) = uri.scheme in setOf("https", "http") && uri.userInfo == null
+
+	// IFrame player errors that won't go away
+	private const val ERROR_INVALID_ID = 2
+	private const val ERROR_NOT_FOUND = 100
+	private const val ERROR_EMBED_DISABLED = 101
+	private const val ERROR_EMBED_DISABLED_ALT = 150
+	private val permanentErrors = setOf(ERROR_INVALID_ID, ERROR_NOT_FOUND, ERROR_EMBED_DISABLED, ERROR_EMBED_DISABLED_ALT)
+
+	fun isPermanentError(code: Int) = code in permanentErrors
 }
 
-fun BaseItemDto.firstYouTubeTrailerId(): String? = remoteTrailers.orEmpty()
-	.firstNotNullOfOrNull { it.url?.let(YouTubeTrailerId::parse) }
+/** Every valid YouTube trailer, in server order, so a blocked one can fall back to the next. */
+fun BaseItemDto.youTubeTrailerIds(): List<String> = remoteTrailers.orEmpty()
+	.mapNotNull { it.url?.let(YouTubeTrailerId::parse) }
+	.distinct()

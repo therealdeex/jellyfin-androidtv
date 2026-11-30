@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
@@ -16,26 +17,49 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.jellyfin.androidtv.BuildConfig
 import timber.log.Timber
+import kotlin.coroutines.resume
+
+/** How a preview attempt ended. */
+enum class PreviewOutcome {
+	/** Played to the end, or was stopped. Nothing to retry. */
+	DONE,
+
+	/** This video can never play here (removed, private, embedding disabled). Try another one. */
+	UNAVAILABLE,
+
+	/** Might play if tried again (network, startup timeout, renderer crash). */
+	RETRY,
+}
 
 /** Main-thread, process-wide owner. An owner token prevents a recycled card from stopping its successor. */
 object TrailerPreviewController {
 	const val TRAILER_PREVIEWS_ENABLED = true
 	private const val MIN_PLAYER_SIZE_DP = 200
 	private const val WATCHDOG_MS = 12_000L
+	private const val RENDERER_COOLDOWN_MS = 60_000L
 
 	// YT.PlayerState
 	private const val STATE_ENDED = 0
 	private const val STATE_PLAYING = 1
 	private val main = Handler(Looper.getMainLooper())
-	private val failed = mutableSetOf<String>()
+	private val unavailable = mutableSetOf<String>()
 	private var disabled = false
+	private var cooldownUntil = 0L
 	private var generation = 0L
 	private var active: Attempt? = null
 
-	fun eligible(context: Context, id: String): Boolean = TRAILER_PREVIEWS_ENABLED && !disabled && id !in failed &&
+	fun eligible(context: Context, id: String): Boolean = TRAILER_PREVIEWS_ENABLED && !disabled && id !in unavailable &&
+		SystemClock.elapsedRealtime() >= cooldownUntil &&
 		!(context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
+
+	/** Plays [id] in [container] and suspends until the attempt ends. Callers stop it with [stop] when cancelled. */
+	suspend fun play(owner: Any, container: FrameLayout, id: String, playing: (Boolean) -> Unit): PreviewOutcome =
+		suspendCancellableCoroutine { continuation ->
+			start(owner, container, id, playing) { if (continuation.isActive) continuation.resume(it) }
+		}
 
 	fun stop(owner: Any) {
 		if (active?.owner === owner) destroyActive()
@@ -44,15 +68,16 @@ object TrailerPreviewController {
 	// Providers can throw different RuntimeException subclasses during construction or initialization.
 	@Suppress("TooGenericExceptionCaught")
 	@SuppressLint("SetJavaScriptEnabled")
-	fun start(owner: Any, container: FrameLayout, id: String, playing: (Boolean) -> Unit) {
+	private fun start(owner: Any, container: FrameLayout, id: String, playing: (Boolean) -> Unit, done: (PreviewOutcome) -> Unit) {
 		destroyActive()
-		if (!eligible(container.context, id) || !Regex("[A-Za-z0-9_-]{11}").matches(id)) return
+		if (!Regex("[A-Za-z0-9_-]{11}").matches(id)) return done(PreviewOutcome.UNAVAILABLE)
+		if (!eligible(container.context, id)) return done(PreviewOutcome.DONE)
 		val minimumSize = MIN_PLAYER_SIZE_DP * container.resources.displayMetrics.density
-		if (container.width < minimumSize || container.height < minimumSize) return
+		if (container.width < minimumSize || container.height < minimumSize) return done(PreviewOutcome.DONE)
 		val token = ++generation
 		try {
 			val web = WebView(container.context)
-			val attempt = Attempt(owner, id, web, playing, token)
+			val attempt = Attempt(owner, id, web, playing, done, token)
 			active = attempt
 			web.apply {
 				isFocusable = false
@@ -71,8 +96,9 @@ object TrailerPreviewController {
 					override fun shouldOverrideUrlLoading(view: WebView, url: String) = true
 					override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
 						if (generation == token) {
-							disabled = true
-							fail(token, "renderer gone")
+							// Often memory pressure. Pause previews for a while rather than for the whole session.
+							cooldownUntil = SystemClock.elapsedRealtime() + RENDERER_COOLDOWN_MS
+							fail(token, "renderer gone", permanent = false)
 						}
 						return true
 					}
@@ -97,20 +123,22 @@ object TrailerPreviewController {
 			val origin = "https://${BuildConfig.APPLICATION_ID}/"
 			web.loadDataWithBaseURL(origin, playerHtml(id, origin), "text/html", "utf-8", null)
 		} catch (error: RuntimeException) {
+			// No usable WebView on this device
 			disabled = true
-			failed += id
 			Timber.w(error, "Trailer preview WebView unavailable")
-			destroyActive()
+			if (active == null) done(PreviewOutcome.DONE) else destroyActive()
 		}
 	}
 
-	private fun fail(token: Long, reason: String) {
+	private fun fail(token: Long, reason: String, permanent: Boolean) {
 		if (token != generation) return
-		active?.let { failed += it.id; Timber.w("Trailer preview %s failed: %s", it.id, reason) }
-		destroyActive()
+		val attempt = active ?: return
+		if (permanent) unavailable += attempt.id
+		Timber.w("Trailer preview %s failed: %s", attempt.id, reason)
+		destroyActive(if (permanent) PreviewOutcome.UNAVAILABLE else PreviewOutcome.RETRY)
 	}
 
-	private fun destroyActive() {
+	private fun destroyActive(outcome: PreviewOutcome = PreviewOutcome.DONE) {
 		++generation
 		val attempt = active ?: return
 		active = null
@@ -123,6 +151,7 @@ object TrailerPreviewController {
 			removeJavascriptInterface("PreviewEvents")
 			destroy()
 		}
+		attempt.done(outcome)
 	}
 
 	private class PlayerEvents(private val token: Long) {
@@ -139,7 +168,7 @@ object TrailerPreviewController {
 		}
 
 		@JavascriptInterface
-		fun onError(code: Int) { main.post { fail(token, "YouTube error $code") } }
+		fun onError(code: Int) { main.post { fail(token, "YouTube error $code", YouTubeTrailerId.isPermanentError(code)) } }
 	}
 
 	@Suppress("DEPRECATION", "OVERRIDE_DEPRECATION") // Still delivered on older TV devices.
@@ -148,9 +177,10 @@ object TrailerPreviewController {
 		val id: String,
 		val web: WebView,
 		val playing: (Boolean) -> Unit,
+		val done: (PreviewOutcome) -> Unit,
 		token: Long,
 	) : ComponentCallbacks2 {
-		val watchdog = Runnable { fail(token, "PLAYING timeout") }
+		val watchdog = Runnable { fail(token, "PLAYING timeout", permanent = false) }
 		override fun onConfigurationChanged(newConfig: Configuration) = Unit
 		override fun onLowMemory() = stop(owner)
 		override fun onTrimMemory(level: Int) {
