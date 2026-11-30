@@ -43,12 +43,18 @@ class YouTubeTrailerIdTests : FunSpec({
 		).forEach { YouTubeTrailerId.parse(it) shouldBe null }
 	}
 
-	test("selects the first valid remote trailer in server order") {
+	test("lists every valid remote trailer once, in server order") {
 		val item = BaseItemDto(type = BaseItemKind.MOVIE, id = UUID.randomUUID(), remoteTrailers = listOf(
 			MediaUrl(url = null), MediaUrl(url = "https://vimeo.com/$id"),
 			MediaUrl(url = "https://youtu.be/$id"), MediaUrl(url = "https://youtu.be/$other"),
+			MediaUrl(url = "https://www.youtube.com/watch?v=$id"),
 		))
-		item.firstYouTubeTrailerId() shouldBe id
-		BaseItemDto(type = BaseItemKind.MOVIE, id = UUID.randomUUID()).firstYouTubeTrailerId() shouldBe null
+		item.youTubeTrailerIds() shouldBe listOf(id, other)
+		BaseItemDto(type = BaseItemKind.MOVIE, id = UUID.randomUUID()).youTubeTrailerIds() shouldBe emptyList()
+	}
+
+	test("only removed, private and embedding disabled videos are permanent failures") {
+		listOf(2, 100, 101, 150).forEach { YouTubeTrailerId.isPermanentError(it) shouldBe true }
+		listOf(5, 153, 0).forEach { YouTubeTrailerId.isPermanentError(it) shouldBe false }
 	}
 })
