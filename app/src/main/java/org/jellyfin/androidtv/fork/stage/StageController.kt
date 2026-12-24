@@ -1,9 +1,7 @@
 package org.jellyfin.androidtv.fork.stage
 
 import android.app.ActivityManager
-import android.content.ComponentCallbacks2
 import android.content.Context
-import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -129,6 +127,7 @@ class StageController(
 	private var player: TrailerPlayer? = null
 	private var onFullScreenUnavailable: (() -> Unit)? = null
 	private var pausedUntil = 0L
+	private var visits = 0
 
 	init {
 		val allowed = combine(hosts, windowFocused, interactionTracker.visible, _obscured) { hosts, focused, screensaver, obscured ->
@@ -165,6 +164,7 @@ class StageController(
 	 */
 	internal fun enter(binding: StageBinding, expected: UUID?) {
 		owner = binding
+		visits++
 		// Not visible behind the stage, so free it
 		backgroundService.clearBackgrounds()
 		if (expected == null || _subject.value?.item?.id != expected) {
@@ -176,9 +176,10 @@ class StageController(
 	}
 
 	internal fun leave(binding: StageBinding) {
-		// The next screen enters in the same frame. Wait for it, so there's no gap between the two.
+		// The next screen, or this one again, enters in the same frame. Wait for it, so there's no gap between the two.
+		val visit = visits
 		main.post {
-			if (owner !== binding) return@post
+			if (owner !== binding || visits != visit) return@post
 			owner = null
 			artJob?.cancel()
 			preview.value = null
@@ -292,7 +293,7 @@ class StageController(
 	private suspend fun play(source: TrailerSource, sound: Boolean, hosts: StageHosts): Boolean {
 		repeat(ATTEMPTS) { attempt ->
 			if (attempt > 0) delay(RETRY_DELAY_MS)
-			if (source is TrailerSource.YouTube && isMemoryLow()) return false
+			if (source is TrailerSource.YouTube && !hasMemoryForWebView()) return false
 			when (attempt(source, sound, hosts)) {
 				PreviewOutcome.DONE -> return true
 				PreviewOutcome.RETRY -> Unit
@@ -325,8 +326,7 @@ class StageController(
 			return PreviewOutcome.UNAVAILABLE
 		}
 
-		val memoryCallbacks = MemoryCallbacks()
-		context.registerComponentCallbacks(memoryCallbacks)
+		val memoryWatcher = scope.launch { watchMemory() }
 		this.player = player
 		try {
 			_playback.value = StagePlayback.LOADING
@@ -337,31 +337,36 @@ class StageController(
 			})
 		} finally {
 			this.player = null
-			context.unregisterComponentCallbacks(memoryCallbacks)
+			memoryWatcher.cancel()
 			host.removeView(player.view)
 			player.release()
 			_playback.value = StagePlayback.IDLE
 		}
 	}
 
-	/** A WebView takes well over 100 MB. Don't push the rest of the system out of memory for a preview. */
-	private fun isMemoryLow(): Boolean {
-		val info = ActivityManager.MemoryInfo().also { activityManager?.getMemoryInfo(it) }
-		return info.lowMemory || info.availMem < info.threshold + WEB_VIEW_MEMORY
+	private fun memoryInfo() = ActivityManager.MemoryInfo().also { activityManager?.getMemoryInfo(it) }
+
+	/** Don't push the rest of the system out of memory for a preview. */
+	private fun hasMemoryForWebView(): Boolean {
+		val info = memoryInfo()
+		val enough = !info.lowMemory && info.availMem >= info.threshold + WEB_VIEW_MEMORY
+		if (!enough) Timber.i("Not enough memory for a YouTube trailer, %d MB available", info.availMem / BYTES_PER_MB)
+		return enough
 	}
 
-	@Suppress("DEPRECATION", "OVERRIDE_DEPRECATION") // Still delivered on older TV devices
-	private inner class MemoryCallbacks : ComponentCallbacks2 {
-		override fun onConfigurationChanged(newConfig: Configuration) = Unit
-		override fun onLowMemory() = pause()
-		override fun onTrimMemory(level: Int) {
-			if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) pause()
+	/**
+	 * Stops the trailer when memory stays low. Asks for it instead of using ComponentCallbacks2: Fire TV sticks report
+	 * critical memory for a moment whenever a WebView starts, and Android 14 and later report nothing.
+	 */
+	private suspend fun watchMemory() {
+		var low = 0
+		while (low < MEMORY_CHECKS) {
+			delay(MEMORY_CHECK_MS)
+			low = if (memoryInfo().lowMemory) low + 1 else 0
 		}
-
-		private fun pause() {
-			pausedUntil = SystemClock.elapsedRealtime() + MEMORY_PAUSE_MS
-			if (_fullScreen.value) closeFullScreen() else preview.value = null
-		}
+		Timber.i("Memory is low, no trailers for a minute")
+		pausedUntil = SystemClock.elapsedRealtime() + MEMORY_PAUSE_MS
+		if (_fullScreen.value) closeFullScreen() else preview.value = null
 	}
 
 	/** The backdrop, or the still of an episode without one. */
@@ -381,6 +386,12 @@ class StageController(
 		private const val SEARCH_TIME_MS = 30_000L
 		private const val RETRY_DELAY_MS = 1_500L
 		private const val MEMORY_PAUSE_MS = 60_000L
-		private const val WEB_VIEW_MEMORY = 180L * 1024 * 1024
+		private const val MEMORY_CHECK_MS = 3_000L
+		private const val MEMORY_CHECKS = 2
+		private const val BYTES_PER_MB = 1024L * 1024
+
+		// On top of the point where Android starts to close other apps. A WebView takes more, but Android can swap and
+		// watchMemory() stops it when that isn't enough.
+		private const val WEB_VIEW_MEMORY = 100 * BYTES_PER_MB
 	}
 }
