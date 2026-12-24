@@ -1,5 +1,6 @@
 package org.jellyfin.androidtv.ui.presentation
 
+import android.graphics.Rect
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.Image
@@ -9,6 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,17 +28,27 @@ import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.ui.GridButton
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.itemhandling.GridButtonBaseRowItem
+import org.jellyfin.androidtv.util.AndroidVersion
 
 class GridButtonPresenter @JvmOverloads constructor(
 	private val width: Int = 110,
 	private val imageHeight: Int = 110,
 ) : Presenter() {
 	private class ComposeViewWrapper(composeView: ComposeView) : FrameLayout(composeView.context) {
+		var focused by mutableStateOf(false) // Fork
+
 		init {
 			isFocusable = true
 			isFocusableInTouchMode = true
 			descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+			if (AndroidVersion.isAtLeastO) defaultFocusHighlightEnabled = false // Fork
 			addView(composeView)
+		}
+
+		// Fork
+		override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+			super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+			focused = gainFocus
 		}
 
 		// Hack to prevent Compose crash with leanback presenters
@@ -48,11 +62,13 @@ class GridButtonPresenter @JvmOverloads constructor(
 		private val composeView: ComposeView,
 	) : Presenter.ViewHolder(ComposeViewWrapper(composeView)) {
 		fun bind(value: GridButton) = composeView.setContent {
+			// Fork: turns white on focus, like the other buttons
+			val focused = (view as ComposeViewWrapper).focused
 			Box(
 				modifier = Modifier
 					.width(width.dp)
-					.clip(RoundedCornerShape(4.dp))
-					.background(colorResource(R.color.button_default_normal_background))
+					.clip(RoundedCornerShape(10.dp))
+					.background(colorResource(if (focused) R.color.button_default_highlight_background else R.color.button_default_normal_background))
 			) {
 				if (value.imageRes != null) {
 					Image(
@@ -66,7 +82,7 @@ class GridButtonPresenter @JvmOverloads constructor(
 				Text(
 					text = value.text,
 					style = TextStyle(
-						color = colorResource(R.color.button_default_normal_text),
+						color = colorResource(if (focused) R.color.button_default_highlight_text else R.color.button_default_normal_text),
 						fontSize = 12.sp
 					),
 					modifier = Modifier

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The same as StageBaseColor, so screens with and without the stage match -->
+    <color name="fork_base">#0B0D12</color>
+</resources>

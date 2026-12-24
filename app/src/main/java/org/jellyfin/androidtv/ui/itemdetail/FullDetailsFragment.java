@@ -44,8 +44,11 @@ import org.jellyfin.androidtv.data.querying.GetAdditionalPartsRequest;
 import org.jellyfin.androidtv.data.querying.GetSpecialsRequest;
 import org.jellyfin.androidtv.data.querying.GetTrailersRequest;
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository;
-import org.jellyfin.androidtv.data.service.BackgroundService;
 import org.jellyfin.androidtv.databinding.FragmentFullDetailsBinding;
+import org.jellyfin.androidtv.fork.stage.StageBinding;
+import org.jellyfin.androidtv.fork.stage.StageFactsKt;
+import org.jellyfin.androidtv.fork.stage.StageLayout;
+import org.jellyfin.androidtv.fork.trailer.YouTubeTrailerIdKt;
 import org.jellyfin.androidtv.preference.UserPreferences;
 import org.jellyfin.androidtv.preference.constant.ClockBehavior;
 import org.jellyfin.androidtv.ui.InteractionTrackerViewModel;
@@ -140,7 +143,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
     private final Lazy<org.jellyfin.sdk.api.client.ApiClient> api = inject(org.jellyfin.sdk.api.client.ApiClient.class);
     private final Lazy<UserPreferences> userPreferences = inject(UserPreferences.class);
     private final Lazy<DataRefreshService> dataRefreshService = inject(DataRefreshService.class);
-    private final Lazy<BackgroundService> backgroundService = inject(BackgroundService.class);
+    StageBinding stage; // Fork: replaces BackgroundService
     final Lazy<MediaManager> mediaManager = inject(MediaManager.class);
     private final Lazy<MarkdownRenderer> markdownRenderer = inject(MarkdownRenderer.class);
     private final Lazy<CustomMessageRepository> customMessageRepository = inject(CustomMessageRepository.class);
@@ -150,6 +153,13 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
     final Lazy<PlaybackHelper> playbackHelper = inject(PlaybackHelper.class);
     private final Lazy<ImageHelper> imageHelper = inject(ImageHelper.class);
     private final Lazy<InteractionTrackerViewModel> interactionTracker = inject(InteractionTrackerViewModel.class);
+
+    // Fork
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        stage = StageBinding.create(this, StageLayout.DETAILS, Utils.uuidOrNull(getArguments().getString("ItemId")));
+    }
 
     @Nullable
     @Override
@@ -228,10 +238,6 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
         ClockBehavior clockBehavior = userPreferences.getValue().get(UserPreferences.Companion.getClockBehavior());
         if (clockBehavior == ClockBehavior.ALWAYS || clockBehavior == ClockBehavior.IN_MENUS) {
             startClock();
-        }
-
-        if (mBaseItem != null) {
-            backgroundService.getValue().setBackground(mBaseItem);
         }
 
         //Update information that may have changed - delay slightly to allow changes to take on the server
@@ -490,7 +496,11 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
         if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) return;
 
         mBaseItem = item;
-        backgroundService.getValue().setBackground(item);
+        // Fork
+        if (item != null) {
+            stage.show(item);
+            mDorPresenter.setOnStage(StageFactsKt.isStageTitle(item));
+        }
         if (mBaseItem != null) {
             if (mChannelId != null) {
                 mBaseItem = JavaCompat.copyWithParentId(mBaseItem, mChannelId);
@@ -795,6 +805,9 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
                     play(mBaseItem, 0, false);
                 }
             });
+            // Fork
+            mResumeButton.setPrimary(true);
+            playButton.setPrimary(true);
             mDetailsOverviewRow.addAction(playButton);
 
             if (isSeries && !isStarted) {
@@ -848,7 +861,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
             mDetailsOverviewRow.addAction(mVersionsButton);
         }
 
-        if (TrailerUtils.hasPlayableTrailers(requireContext(), mBaseItem)) {
+        if (TrailerUtils.hasPlayableTrailers(requireContext(), mBaseItem) || !YouTubeTrailerIdKt.youTubeTrailerIds(mBaseItem).isEmpty()) { // Fork: YouTube plays in the app
             trailerButton = TextUnderButton.create(requireContext(), R.drawable.ic_trailer, buttonSize, 0, getString(R.string.lbl_play_trailers), new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -1111,6 +1124,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
         menu.show();
     }
 
+    private static final int MAX_VISIBLE_OPTIONS = 7; // Fork: was 5, there's room for the trailer and favorite buttons
     int collapsedOptions = 0;
 
     void showMoreButtonIfNeeded() {
@@ -1129,7 +1143,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
 
         collapsedOptions = 0;
         for (TextUnderButton action : actionsList) {
-            if (visibleOptions - (ViewKt.isVisible(action) ? 1 : 0) + (!ViewKt.isVisible(moreButton) && collapsedOptions > 0 ? 1 : 0) < 5) {
+            if (visibleOptions - (ViewKt.isVisible(action) ? 1 : 0) + (!ViewKt.isVisible(moreButton) && collapsedOptions > 0 ? 1 : 0) < MAX_VISIBLE_OPTIONS) {
                 if (!ViewKt.isVisible(action)) {
                     action.setVisibility(View.VISIBLE);
                     visibleOptions++;
@@ -1196,6 +1210,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
             } else {
                 mCurrentItem = (BaseRowItem) item;
             }
+            stage.setObscured(mRowsFragment.getSelectedPosition() > 0); // Fork
         }
     }
 

@@ -1,11 +1,17 @@
 package org.jellyfin.androidtv.ui.browsing
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -19,6 +25,8 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import org.jellyfin.androidtv.auth.repository.SessionRepository
 import org.jellyfin.androidtv.auth.repository.UserRepository
+import org.jellyfin.androidtv.fork.stage.StageBackground
+import org.jellyfin.androidtv.fork.stage.StageController
 import org.jellyfin.androidtv.integration.LeanbackChannelWorker
 import org.jellyfin.androidtv.ui.InteractionTrackerViewModel
 import org.jellyfin.androidtv.ui.background.AppBackground
@@ -40,6 +48,7 @@ class MainActivity : FragmentActivity() {
 	private val userRepository by inject<UserRepository>()
 	private val interactionTrackerViewModel by viewModel<InteractionTrackerViewModel>()
 	private val workManager by inject<WorkManager>()
+	private val stageController by inject<StageController>() // Fork
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		applyTheme()
@@ -67,10 +76,15 @@ class MainActivity : FragmentActivity() {
 				ProvideLocalInteractionTracker(
 					interactionTracker = { interactionTrackerViewModel.notifyInteraction(false, userInitiated = true) }
 				) {
-					AppBackground()
+					// Fork: the stage is behind all screens, and hides them while a trailer covers the screen
+					val trailerFullScreen by stageController.fullScreen.collectAsState()
+					StageBackground { AppBackground() }
 					AppNavigationHost(
+						modifier = if (trailerFullScreen) Modifier.alpha(0f) else Modifier,
 						navigationRepository = navigationRepository,
 					)
+					// After the navigation host, so it goes first. Newer Android versions don't send a key for back.
+					BackHandler(trailerFullScreen) { stageController.closeFullScreen() }
 					InAppScreensaver()
 					MainActivitySettings()
 				}
@@ -115,6 +129,11 @@ class MainActivity : FragmentActivity() {
 			sessionRepository.restoreSession(destroyOnly = true)
 		}
 	}
+
+	// Fork: a trailer that covers the screen gets the keys first
+	@SuppressLint("RestrictedApi") // False positive, activities may override it
+	override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+		stageController.handleKey(event) || super.dispatchKeyEvent(event)
 
 	// Forward key events to fragments
 

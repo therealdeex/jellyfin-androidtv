@@ -1,6 +1,8 @@
 package org.jellyfin.androidtv.fork.home
 
 import android.content.Context
+import androidx.leanback.widget.HeaderItem
+import androidx.leanback.widget.ListRow
 import androidx.leanback.widget.Row
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -8,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.data.repository.ItemRepository
 import org.jellyfin.androidtv.ui.home.HomeFragmentRow
 import org.jellyfin.androidtv.ui.itemhandling.BaseItemDtoBaseRowItem
@@ -20,16 +23,14 @@ import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
-import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import timber.log.Timber
 
 /**
- * A row of large cards at the top of home for the newest movies and series that are not watched
- * yet: backdrop, logo (or title), year, rating, runtime, genres and overview. Left and right move
- * between titles, select opens the details and the play key plays, like any other home card.
+ * A row of wide cards at the top of home for the newest movies and series that are not watched
+ * yet. Select opens the details and the play key plays, like any other home card.
  *
  * The row is an [ItemRowAdapter], so home refreshes it with the other rows when the server reports
  * changed user data or library content, and [refresh] reloads it when home resumes. It is removed
@@ -46,8 +47,7 @@ class HomeFragmentSpotlightRow(
 	override fun addToRowsAdapter(context: Context, cardPresenter: CardPresenter, rowsAdapter: MutableObjectAdapter<Row>) {
 		val rowAdapter = SpotlightRowAdapter(context, rowsAdapter)
 		this.rowAdapter = rowAdapter
-		// No header, the cards speak for themselves
-		val row = SpotlightListRow(rowAdapter)
+		val row = ListRow(HeaderItem(context.getString(R.string.fork_spotlight)), rowAdapter)
 		rowAdapter.row = row
 		rowsAdapter.add(row)
 		rowAdapter.Retrieve()
@@ -119,7 +119,7 @@ class HomeFragmentSpotlightRow(
 			recursive = true,
 			sortBy = setOf(ItemSortBy.DATE_CREATED),
 			sortOrder = setOf(SortOrder.DESCENDING),
-			fields = ItemRepository.browseFields + ItemFields.REMOTE_TRAILERS,
+			fields = ItemRepository.browseFields,
 			imageTypeLimit = 1,
 			limit = CANDIDATE_PAGE_SIZE,
 			enableTotalRecordCount = false,

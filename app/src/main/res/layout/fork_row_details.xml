@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  view_row_details.xml for titles on the stage (StageLayout.DETAILS). DetailRowView uses it with the same binding, so it
+  needs the same ids and view types; the views the stage replaces are gone.
+-->
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/stageDetails"
+        android:layout_width="450dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="56dp"
+        android:minHeight="@dimen/fork_details_buttons_top"
+        android:orientation="vertical"
+        android:paddingTop="64dp"
+        android:paddingBottom="12dp">
+
+        <org.jellyfin.androidtv.fork.stage.StageInfoView
+            android:id="@+id/stageInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <org.jellyfin.androidtv.ui.ExpandableTextView
+            android:id="@+id/fdSummaryText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="-6dp"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:lineSpacingExtra="3dp"
+            android:maxLines="4"
+            android:padding="6dp"
+            android:textColor="#C8FFFFFF"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/stageCredits"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#99FFFFFF"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/fdButtonRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/stageDetails"
+        android:layout_marginStart="56dp"
+        android:layout_marginEnd="48dp"
+        android:orientation="horizontal" />
+
+    <TextView android:id="@+id/fdTitle" style="@style/Fork.Unused" />
+    <LinearLayout android:id="@+id/fdMainInfoRow" style="@style/Fork.Unused" android:orientation="horizontal" />
+    <TextView android:id="@+id/fdGenreRow" style="@style/Fork.Unused" />
+    <TextView android:id="@+id/infoTitle1" style="@style/Fork.Unused" />
+    <TextView android:id="@+id/infoValue1" style="@style/Fork.Unused" />
+    <TextView android:id="@+id/infoTitle2" style="@style/Fork.Unused" />
+    <TextView android:id="@+id/infoValue2" style="@style/Fork.Unused" />
+    <TextView android:id="@+id/infoTitle3" style="@style/Fork.Unused" />
+    <TextView android:id="@+id/infoValue3" style="@style/Fork.Unused" />
+    <org.jellyfin.androidtv.ui.AsyncImageView android:id="@+id/mainImage" style="@style/Fork.Unused" />
+    <androidx.constraintlayout.widget.Guideline android:id="@+id/guide_top" style="@style/Fork.Unused" />
+    <androidx.constraintlayout.widget.Guideline android:id="@+id/guide_left_end" style="@style/Fork.Unused" />
+    <androidx.constraintlayout.widget.Guideline android:id="@+id/guide_main_start" style="@style/Fork.Unused" />
+    <androidx.constraintlayout.widget.Guideline android:id="@+id/guide_main_end" style="@style/Fork.Unused" />
+    <androidx.constraintlayout.widget.Guideline android:id="@+id/guide_right_start" style="@style/Fork.Unused" />
+    <androidx.constraintlayout.widget.Guideline android:id="@+id/guide_right_end" style="@style/Fork.Unused" />
+    <androidx.constraintlayout.widget.Barrier android:id="@+id/details_content_bottom" style="@style/Fork.Unused" />
+</RelativeLayout>

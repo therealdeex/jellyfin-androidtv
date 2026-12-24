@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.auth.model.Server
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.constant.BackdropBehavior
@@ -47,7 +48,8 @@ class BackgroundService(
 	private var lastBackgroundTimerUpdate = 0L
 
 	// Current background data
-	private var _backgrounds = emptyList<ImageBitmap>()
+	// Fork: only the visible background is kept decoded, upstream keeps all of them
+	private var _backgrounds = emptyList<String>()
 	private var _currentIndex = 0
 	private var _currentBackground = MutableStateFlow<ImageBitmap?>(null)
 	private var _blurBackground = MutableStateFlow(false)
@@ -70,7 +72,7 @@ class BackgroundService(
 		_blurBackground.value = backdropBehavior == BackdropBehavior.BACKDROP_WITH_BLUR
 
 		// Get all backdrop urls
-		// Fork: ask the server for screen sized images, the originals can be 4K and every one is kept decoded
+		// Fork: ask the server for screen sized images, the originals can be 4K
 		val maxWidth = context.resources.displayMetrics.widthPixels
 		val backdropUrls = (baseItem.itemBackdropImages + baseItem.parentBackdropImages)
 			.map { it.getUrl(api, maxWidth = maxWidth) }
@@ -109,17 +111,17 @@ class BackgroundService(
 
 		// Cancel current loading job
 		loadBackgroundsJob?.cancel()
-		loadBackgroundsJob = scope.launch(Dispatchers.IO) {
-			_backgrounds = backdropUrls.mapNotNull { url ->
-				imageLoader.execute(
-					request = ImageRequest.Builder(context).data(url).build()
-				).image?.toBitmap()?.asImageBitmap()
-			}
+		_backgrounds = backdropUrls.toList()
 
-			// Go to first background
-			_currentIndex = 0
-			update()
-		}
+		// Go to first background
+		_currentIndex = 0
+		update()
+	}
+
+	private suspend fun loadBackground(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
+		imageLoader.execute(
+			request = ImageRequest.Builder(context).data(url).build()
+		).image?.toBitmap()?.asImageBitmap()
 	}
 
 	fun clearBackgrounds() {
@@ -152,7 +154,10 @@ class BackgroundService(
 		if (_currentIndex >= _backgrounds.size) _currentIndex = 0
 
 		// Set background
-		_currentBackground.value = _backgrounds.getOrNull(_currentIndex)
+		val url = _backgrounds.getOrNull(_currentIndex)
+		loadBackgroundsJob?.cancel()
+		if (url == null) _currentBackground.value = null
+		else loadBackgroundsJob = scope.launch { _currentBackground.value = loadBackground(url) }
 
 		// Set timer for next background
 		if (_backgrounds.size > 1) setTimer()

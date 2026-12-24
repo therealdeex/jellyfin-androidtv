@@ -164,7 +164,7 @@ public class BrowseViewFragment extends EnhancedBrowseFragment {
                             ListRow scheduleRow = new ListRow(new HeaderItem(getString(R.string.scheduled_in_next_24_hours)), scheduledAdapter);
                             mRowsAdapter.add(0, scheduleRow);
                         } else {
-                            mTitle.setText(R.string.lbl_no_recordings);
+                            stage.showText(getString(R.string.lbl_no_recordings)); // Fork
 
                         }
                     }
