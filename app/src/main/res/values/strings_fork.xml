@@ -70,4 +70,15 @@
     <string name="fork_watch_next_kids_desc" translatable="false">Allow kid profiles to publish Watch Next and preview channels on the TV home screen</string>
     <string name="fork_remove_from_resume" translatable="false">Remove from Continue Watching</string>
     <string name="fork_remove_from_resume_confirm" translatable="false">Remove “%1$s” from Continue Watching? Progress is reset, but it won’t be marked as watched.</string>
+    <string name="fork_tonights_pick_title" translatable="false">Tonight’s Pick</string>
+    <string name="fork_pick_genre_label" translatable="false">Genre: %1$s</string>
+    <string name="fork_pick_all" translatable="false">All</string>
+    <string name="fork_pick_unwatched_on" translatable="false">✓ Unwatched only</string>
+    <string name="fork_pick_unwatched_off" translatable="false">Unwatched: Off</string>
+    <string name="fork_pick_new_ones" translatable="false">Pick 3 new ones</string>
+    <string name="fork_pick_shuffle_play" translatable="false">Shuffle &amp; play all</string>
+    <string name="fork_pick_loading" translatable="false">Finding three picks for you…</string>
+    <string name="fork_pick_none" translatable="false">No matches for these filters — try widening genre or length.</string>
+    <string name="fork_pick_genre_title" translatable="false">Pick a genre or mood</string>
+    <string name="fork_pick_length_title" translatable="false">Max movie length</string>
 </resources>

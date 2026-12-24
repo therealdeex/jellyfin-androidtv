@@ -228,6 +228,11 @@ Features:
   other pages fetch on scroll into a window sized by `totalRecordCount`, while a lightweight A–Z index (SortName only)
   builds in background batches for exact letter jumps. Legacy filter options omit `mediaTypes` because Series have no
   MediaType on Jellyfin 12.4 (passing Video returned empty filters for TV libraries). Toggle in Customization.
+- **Tonight's Pick:** Done: a Tonight's Pick tab in `NavBar` (`fork/picks/TonightPickScreen.kt`) lets the viewer pick a
+  genre/mood (from `/Items/Filters2`), max runtime (90m / 2h / 2.5h / any), and unwatched-only, then shows three random
+  movie posters with title/overview info, one-click Play per card, `Pick 3 new ones` (avoids both recently offered and
+  currently shown movies), and `Shuffle & play all` queue shuffle via `PlaybackLauncher`. Criteria and recent offers
+  are saved locally per user (`TonightPickStore`); queries use `userId` so server permissions apply to kids too.
 - **Profiles and kids mode:** Done (foundation): local kid flag per user, parent PIN (4-8 digits) required to leave a
   kid profile or open settings (kids can no longer turn off `always_authenticate`), per-profile screensaver settings.
   Done: quick one-tap profile switcher from the avatar in `NavBar` (switching into a kid profile never asks for the
