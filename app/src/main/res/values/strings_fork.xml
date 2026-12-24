@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fork-only strings. Kept out of strings.xml so upstream translation updates never conflict. -->
+<!-- Fork-only strings, in English only. Kept out of strings.xml so upstream translation updates never conflict. -->
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name_fork_release" translatable="false" tools:ignore="UnusedResources">Jellyfin Deex</string>
     <string name="app_name_fork_debug" translatable="false" tools:ignore="UnusedResources">Jellyfin Deex Debug</string>
-    <string name="fork_time_left">%1$s left</string>
-    <string name="fork_trailer_preview">Trailer previews</string>
-    <string name="fork_trailer_preview_description">Play the trailer when a movie or show keeps the focus</string>
-    <string name="fork_trailer_preview_off">Off</string>
-    <string name="fork_trailer_preview_muted">Muted</string>
-    <string name="fork_trailer_preview_sound">With sound</string>
-    <string name="fork_library_preview">Preview next to library grids</string>
-    <string name="fork_library_preview_description">Show the picture, details and trailer of the selected movie or show</string>
-    <string name="fork_spotlight">New and unwatched</string>
+    <string name="fork_time_left" translatable="false">%1$s left</string>
+    <string name="fork_trailer_preview" translatable="false">Trailer previews</string>
+    <string name="fork_trailer_preview_description" translatable="false">Play the trailer when a movie or show keeps the focus</string>
+    <string name="fork_trailer_preview_off" translatable="false">Off</string>
+    <string name="fork_trailer_preview_muted" translatable="false">Muted</string>
+    <string name="fork_trailer_preview_sound" translatable="false">With sound</string>
+    <string name="fork_library_preview" translatable="false">Preview next to library grids</string>
+    <string name="fork_library_preview_description" translatable="false">Show the picture, details and trailer of the selected movie or show</string>
+    <string name="fork_spotlight" translatable="false">New and unwatched</string>
 </resources>
