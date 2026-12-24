@@ -34,9 +34,11 @@ import org.jellyfin.androidtv.data.model.DataRefreshService
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository
 import org.jellyfin.androidtv.data.repository.NotificationsRepository
 import org.jellyfin.androidtv.data.repository.UserViewsRepository
+import org.jellyfin.androidtv.fork.home.DiscoveryItemRowAdapter // Fork
 import org.jellyfin.androidtv.fork.home.HomeDiscoveryRows
 import org.jellyfin.androidtv.fork.home.HomeFragmentDiscoveryRow
 import org.jellyfin.androidtv.fork.home.HomeFragmentSpotlightRow
+import org.jellyfin.androidtv.fork.preference.ForkPreferences // Fork
 import org.jellyfin.androidtv.fork.stage.RowSelectionListener
 import org.jellyfin.androidtv.fork.stage.StageBinding
 import org.jellyfin.androidtv.fork.stage.StageLayout
@@ -46,6 +48,7 @@ import org.jellyfin.androidtv.preference.UserSettingPreferences
 import org.jellyfin.androidtv.ui.GridButton
 import org.jellyfin.androidtv.ui.browsing.CompositeClickedListener
 import org.jellyfin.androidtv.ui.browsing.CompositeSelectedListener
+import org.jellyfin.androidtv.ui.itemhandling.BaseItemDtoBaseRowItem // Fork
 import org.jellyfin.androidtv.ui.itemhandling.BaseRowItem
 import org.jellyfin.androidtv.ui.itemhandling.ItemLauncher
 import org.jellyfin.androidtv.ui.itemhandling.ItemRowAdapter
@@ -63,8 +66,10 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.sockets.subscribe
 import org.jellyfin.sdk.model.api.LibraryChangedMessage
 import org.jellyfin.sdk.model.api.UserDataChangedMessage
+import org.jellyfin.sdk.model.api.UserItemDataDto // Fork
 import org.koin.android.ext.android.inject
 import timber.log.Timber
+import java.util.UUID // Fork
 import kotlin.time.Duration.Companion.seconds
 
 class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyListener {
@@ -94,7 +99,10 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 	private val notificationsRow by lazy { NotificationsHomeFragmentRow(lifecycleScope, notificationsRepository) }
 	private val nowPlaying by lazy { HomeFragmentNowPlayingRow(lifecycleScope, playbackManager, mediaManager) }
 	// Fork: "Because you watched" and favorites rows, see FORK.md
-	private val discoveryRow by lazy { HomeFragmentDiscoveryRow(lifecycleScope, HomeDiscoveryRows(requireContext(), api)) }
+	private val forkPreferences by inject<ForkPreferences>() // Fork
+	private val discoveryRow by lazy {
+		HomeFragmentDiscoveryRow(lifecycleScope, HomeDiscoveryRows(requireContext(), api), forkPreferences, this)
+	}
 	private val spotlightRow by lazy { HomeFragmentSpotlightRow(lifecycleScope, api) }
 
 	override fun onCreate(savedInstanceState: Bundle?) {
@@ -209,7 +217,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		lifecycleScope.launch {
 			lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
 				api.webSocket.subscribe<UserDataChangedMessage>()
-					.onEach { refreshRows(force = true, delayed = false) }
+					.onEach { msg -> msg.data?.let { onUserDataChanged(it.userId, it.userDataList) } } // Fork
 					.launchIn(this)
 
 				api.webSocket.subscribe<LibraryChangedMessage>()
@@ -263,6 +271,25 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 
 		Timber.i("Updating audio queue in HomeFragment (onQueueStatusChanged)")
 		nowPlaying.update(requireContext(), adapter as MutableObjectAdapter<Row>)
+	}
+
+	// Fork: refresh only the cards whose user data changed, and let discovery rows update in place too
+	private fun onUserDataChanged(userId: UUID?, changes: List<UserItemDataDto>) {
+		if (changes.isEmpty()) return
+		val currentUserId = userRepository.currentUser.value?.id
+		if (userId != null && currentUserId != null && userId != currentUserId) return
+
+		discoveryRow.onUserDataChanged(changes)
+
+		val changedIds = changes.map { it.itemId }.toSet()
+		for (i in 0 until adapter.size()) {
+			val rowAdapter = (adapter.get(i) as? ListRow)?.adapter as? ItemRowAdapter
+			if (rowAdapter != null && rowAdapter !is DiscoveryItemRowAdapter) {
+				val matching = rowAdapter.filterIsInstance<BaseItemDtoBaseRowItem>()
+					.filter { it.baseItem?.id in changedIds }
+				matching.forEach { rowAdapter.refreshItem(api, this, it) }
+			}
+		}
 	}
 
 	private fun refreshRows(force: Boolean = false, delayed: Boolean = true) {

@@ -12,4 +12,8 @@
     <string name="fork_library_preview" translatable="false">Preview next to library grids</string>
     <string name="fork_library_preview_description" translatable="false">Show the picture, details and trailer of the selected movie or show</string>
     <string name="fork_spotlight" translatable="false">New and unwatched</string>
+    <string name="fork_because_you_watched_row" translatable="false">Because you watched rows</string>
+    <string name="fork_because_you_watched_row_description" translatable="false">Show unwatched movies and shows similar to what you recently watched</string>
+    <string name="fork_favorites_row" translatable="false">Favorites row</string>
+    <string name="fork_favorites_row_description" translatable="false">Show your favorite movies and shows on home</string>
 </resources>

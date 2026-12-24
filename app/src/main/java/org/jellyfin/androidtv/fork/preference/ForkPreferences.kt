@@ -22,6 +22,10 @@ class ForkPreferences(
 
 		/** Show the details and trailer of the focused title next to the posters of a library. */
 		val libraryPreviewPane = booleanPreference("libraryPreviewPane", true)
+
+		val becauseYouWatchedRow = booleanPreference("becauseYouWatchedRow", true)
+
+		val favoritesRow = booleanPreference("favoritesRow", true)
 	}
 }
 
