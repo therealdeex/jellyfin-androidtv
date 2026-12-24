@@ -59,6 +59,7 @@ import org.jellyfin.androidtv.ui.playback.AudioEventListener
 import org.jellyfin.androidtv.ui.playback.MediaManager
 import org.jellyfin.androidtv.ui.presentation.CardPresenter
 import org.jellyfin.androidtv.ui.presentation.MutableObjectAdapter
+import org.jellyfin.androidtv.ui.settings.compat.SettingsViewModel // Fork
 import org.jellyfin.androidtv.ui.presentation.PositionableListRowPresenter
 import org.jellyfin.androidtv.util.KeyProcessor
 import org.jellyfin.playback.core.PlaybackManager
@@ -68,6 +69,7 @@ import org.jellyfin.sdk.model.api.LibraryChangedMessage
 import org.jellyfin.sdk.model.api.UserDataChangedMessage
 import org.jellyfin.sdk.model.api.UserItemDataDto // Fork
 import org.koin.android.ext.android.inject
+import org.koin.androidx.viewmodel.ext.android.activityViewModel // Fork
 import timber.log.Timber
 import java.util.UUID // Fork
 import kotlin.time.Duration.Companion.seconds
@@ -100,6 +102,8 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 	private val nowPlaying by lazy { HomeFragmentNowPlayingRow(lifecycleScope, playbackManager, mediaManager) }
 	// Fork: "Because you watched" and favorites rows, see FORK.md
 	private val forkPreferences by inject<ForkPreferences>() // Fork
+	private val settingsViewModel by activityViewModel<SettingsViewModel>() // Fork
+	private var settingsWasOpen = false // Fork
 	private val discoveryRow by lazy {
 		HomeFragmentDiscoveryRow(lifecycleScope, HomeDiscoveryRows(requireContext(), api), forkPreferences, this)
 	}
@@ -223,6 +227,20 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 				api.webSocket.subscribe<LibraryChangedMessage>()
 					.onEach { refreshRows(force = true, delayed = false) }
 					.launchIn(this)
+			}
+		}
+
+		// Fork: settings opens as a dialog over home (fragment stays resumed), so refresh discovery rows when it closes
+		lifecycleScope.launch {
+			lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+				settingsViewModel.visible
+					.collect { visible ->
+						if (!visible && settingsWasOpen) {
+							discoveryRow.refresh()
+							spotlightRow.refresh()
+						}
+						settingsWasOpen = visible
+					}
 			}
 		}
 
