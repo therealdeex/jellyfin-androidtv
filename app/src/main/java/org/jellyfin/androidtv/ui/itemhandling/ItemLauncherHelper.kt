@@ -35,7 +35,10 @@ object ItemLauncherHelper {
 		CollectionType.MOVIES, CollectionType.TVSHOWS -> {
 			val preferencesRepository by KoinJavaComponent.inject<PreferencesRepository>(PreferencesRepository::class.java)
 			val preferences = preferencesRepository.loadLibraryPreferences(requireNotNull(item.displayPreferencesId))
-			if (preferences[LibraryPreferences.enableSmartScreen]) Destinations.librarySmartScreen(item)
+			// Fork: filter grid setting takes precedence over the smart screen for movie/show libraries
+			val forkPreferences by KoinJavaComponent.inject<org.jellyfin.androidtv.fork.preference.ForkPreferences>(org.jellyfin.androidtv.fork.preference.ForkPreferences::class.java)
+			if (forkPreferences[org.jellyfin.androidtv.fork.preference.ForkPreferences.libraryFilterGrid]) Destinations.libraryBrowser(item, null)
+			else if (preferences[LibraryPreferences.enableSmartScreen]) Destinations.librarySmartScreen(item)
 			else Destinations.libraryBrowser(item, null)
 		}
 

@@ -30,10 +30,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -58,9 +62,11 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.compose.content
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.yield
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.auth.repository.UserRepository
@@ -81,7 +87,6 @@ import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.sdk.model.api.ImageType
-import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.NameGuidPair
 import org.koin.android.ext.android.inject
 import org.koin.compose.koinInject
@@ -135,10 +140,25 @@ fun LibraryFilterGridScreen(folder: BaseItemDto) {
 	val store = remember { LibraryBrowseStore(context) }
 	var filter by remember(folder.id) { mutableStateOf(store.load(folder.id)) }
 
-	var items by remember(folder.id) { mutableStateOf<List<BaseItemDto>>(emptyList()) }
-	var total by remember(folder.id) { mutableIntStateOf(0) }
-	var loading by remember(folder.id) { mutableStateOf(true) }
-	var loadError by remember(folder.id) { mutableStateOf(false) }
+	val scope = rememberCoroutineScope()
+	val pager = remember(folder.id, filter, uid) {
+		LibraryGridPager(scope = scope) { startIndex, limit ->
+			withContext(Dispatchers.IO) {
+				val r = api.itemsApi.getItems(
+					filter.toGetItemsRequest(
+						parentId = folder.id,
+						userId = uid,
+						includeItemTypes = kinds,
+						startIndex = startIndex,
+						limit = limit,
+					)
+				).content
+				r.items to r.totalRecordCount
+			}
+		}
+	}
+	// Keep pager fetch closure reading the latest filter via a keyed reload below
+	var letterIndex by remember(folder.id) { mutableStateOf<Map<Char, Int>>(emptyMap()) }
 	var focusedItem by remember(folder.id) { mutableStateOf<BaseItemDto?>(null) }
 
 	var genres by remember(folder.id) { mutableStateOf<List<String>>(emptyList()) }
@@ -150,8 +170,7 @@ fun LibraryFilterGridScreen(folder: BaseItemDto) {
 
 	val gridState = rememberLazyGridState()
 	val gridFocusRequester = remember { FocusRequester() }
-	val cardFocusRequesters = remember { mutableMapOf<UUID, FocusRequester>() }
-	val scope = rememberCoroutineScope()
+	val cardFocusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
 
 	LaunchedEffect(uid, folder.id) {
 		val uidVal = uid ?: return@LaunchedEffect
@@ -165,11 +184,10 @@ fun LibraryFilterGridScreen(folder: BaseItemDto) {
 				).content
 			}.getOrNull()
 			val legacy = runCatching {
-				api.filterApi.getQueryFiltersLegacy(
+				api.filterApi.getQueryFiltersLegacy( // Fork: no mediaTypes — Series have no MediaType on 12.4
 					userId = uidVal,
 					parentId = folder.id,
 					includeItemTypes = kinds ?: emptyList(),
-					mediaTypes = listOf(MediaType.VIDEO),
 				).content
 			}.getOrNull()
 
@@ -180,48 +198,55 @@ fun LibraryFilterGridScreen(folder: BaseItemDto) {
 		}
 	}
 
-	LaunchedEffect(filter, uid, folder.id) {
+	DisposableEffect(pager) {
+		onDispose { pager.close() }
+	}
+
+	// Reload when filter changes: page 0 loads immediately, A–Z index loads in background in small parallel batches
+	LaunchedEffect(pager) {
 		store.save(folder.id, filter)
-		loading = true
-		loadError = false
-		try {
-			val loaded = withContext(Dispatchers.IO) {
-				val pageSize = 200
-				val out = ArrayList<BaseItemDto>()
-				var start = 0
-				var expected = Int.MAX_VALUE
-				while (start < expected) {
-					val res = api.itemsApi.getItems(
-						filter.toGetItemsRequest(
-							parentId = folder.id,
-							userId = uid,
-							includeItemTypes = kinds,
-							startIndex = start,
-							limit = pageSize,
-						)
+		gridState.scrollToItem(0)
+		letterIndex = emptyMap()
+		cardFocusRequesters.clear()
+
+		pager.reload()
+
+		if (uid != null && pager.total > 0) {
+			val labels = withContext(Dispatchers.IO) {
+				try {
+					val first = api.itemsApi.getItems(
+						filter.toIndexRequest(folder.id, uid, kinds, 0, INDEX_PAGE_SIZE)
 					).content
-					if (start == 0) expected = res.totalRecordCount
-					out.addAll(res.items)
-					start += pageSize
-					if (res.items.size < pageSize) break
-					if (out.size >= 20_000) break
-					yield()
+					val all = ArrayList(first.items)
+					val restStarts = (INDEX_PAGE_SIZE until first.totalRecordCount step INDEX_PAGE_SIZE).toList()
+					coroutineScope {
+						val deferred = restStarts.map { st ->
+							async { runCatching { api.itemsApi.getItems(filter.toIndexRequest(folder.id, uid, kinds, st, INDEX_PAGE_SIZE)).content.items }.getOrDefault(emptyList()) }
+						}
+						// Collect in page order so indices stay aligned
+						deferred.forEach { d -> all.addAll(d.await()) }
+					}
+					all.map { item -> item.sortName?.takeIf { it.isNotBlank() } ?: item.name.orEmpty() }
+				} catch (e: kotlinx.coroutines.CancellationException) {
+					throw e
+				} catch (_: Exception) {
+					emptyList()
 				}
-				out to maxOf(out.size, expected)
 			}
-			items = loaded.first
-			total = loaded.second
-		} catch (e: Exception) {
-			if (e is kotlinx.coroutines.CancellationException) throw e
-			loadError = true
-			items = emptyList()
-			total = 0
-		} finally {
-			loading = false
+			if (labels.isNotEmpty()) letterIndex = buildLetterIndex(labels)
 		}
 	}
 
-	val presentLetters = remember(items) { lettersPresent(items) }
+	// Prefetch pages around visible items as user scrolls
+	LaunchedEffect(gridState, pager) {
+		snapshotFlow {
+			val vis = gridState.layoutInfo.visibleItemsInfo
+			(vis.firstOrNull()?.index ?: 0) to (vis.lastOrNull()?.index ?: 0)
+		}.distinctUntilChanged().collect { (first, last) ->
+			pager.ensurePagesForRange(first, last)
+		}
+	}
+
 	val columns = 6
 
 	Column(modifier = Modifier.fillMaxSize().background(Color(0xFF101014))) {
@@ -245,7 +270,7 @@ fun LibraryFilterGridScreen(folder: BaseItemDto) {
 				overflow = TextOverflow.Ellipsis,
 			)
 			Text(
-				text = "${if (loading && items.isEmpty()) "…" else total} items",
+				text = "${if (pager.initialLoading) "…" else pager.total} items",
 				color = Color(0xFFBDBDBD),
 				fontSize = 13.sp,
 			)
@@ -281,14 +306,14 @@ fun LibraryFilterGridScreen(folder: BaseItemDto) {
 
 		Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
 			Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-				if (items.isEmpty() && !loading) {
+				if (pager.total == 0 && !pager.initialLoading) {
 					Column(
 						modifier = Modifier.fillMaxSize(),
 						horizontalAlignment = Alignment.CenterHorizontally,
 						verticalArrangement = Arrangement.Center,
 					) {
 						Text(
-							text = stringResource(if (loadError) R.string.fork_filter_load_error else R.string.fork_filter_empty),
+							text = stringResource(if (pager.loadError) R.string.fork_filter_load_error else R.string.fork_filter_empty),
 							color = Color.White,
 							fontSize = 16.sp,
 						)
@@ -308,14 +333,26 @@ fun LibraryFilterGridScreen(folder: BaseItemDto) {
 						verticalArrangement = Arrangement.spacedBy(12.dp),
 						contentPadding = PaddingValues(start = 48.dp, bottom = 28.dp),
 					) {
-						items(items, key = { it.id }) { item ->
-							val cardFr = cardFocusRequesters.getOrPut(item.id) { FocusRequester() }
-							PosterTile(
-								item = item,
-								focusRequester = cardFr,
-								onFocused = { if (it) focusedItem = item },
-								onClick = { navigationRepository.navigate(Destinations.itemDetails(item.id)) },
-							)
+						items(count = pager.total, key = { it }) { index ->
+							val cardFr = cardFocusRequesters.getOrPut(index) { FocusRequester() }
+							val item = pager.slots.getOrNull(index)
+							if (item != null) {
+								PosterTile(
+									item = item,
+									focusRequester = cardFr,
+									onFocused = { if (it) focusedItem = item },
+									onClick = { navigationRepository.navigate(Destinations.itemDetails(item.id)) },
+								)
+							} else {
+								Box(
+									modifier = Modifier
+										.fillMaxWidth()
+										.aspectRatio(2f / 3f)
+										.padding(2.dp)
+										.clip(RoundedCornerShape(8.dp))
+										.background(Color(0xFF222228)),
+								)
+							}
 						}
 					}
 				}
@@ -328,7 +365,7 @@ fun LibraryFilterGridScreen(folder: BaseItemDto) {
 			) {
 				items((listOf('#') + ('A'..'Z').toList())) { letter ->
 					var focused by remember { mutableStateOf(false) }
-					val active = letter in presentLetters
+					val active = if (letterIndex.isEmpty()) true else letter in letterIndex.keys
 					Box(
 						modifier = Modifier
 							.fillMaxWidth()
@@ -336,14 +373,21 @@ fun LibraryFilterGridScreen(folder: BaseItemDto) {
 							.clip(RoundedCornerShape(4.dp))
 							.background(if (focused) Color.White else Color.Transparent)
 							.clickable {
-								val idx = firstIndexForLetter(items, letter)
+								val idx = targetIndexForLetter(letterIndex, letter, pager.total)
 								if (idx >= 0) {
-									val targetId = items[idx].id
 									scope.launch {
 										gridState.scrollToItem(idx)
-										withFrameNanos { }
-										withFrameNanos { }
-										runCatching { cardFocusRequesters[targetId]?.requestFocus() }
+										pager.ensureLoaded(idx)
+										// Keep retrying until the target slot's card is composed and accepts focus
+										withTimeoutOrNull(3000L) {
+											while (true) {
+												if (pager.slots.getOrNull(idx) != null) {
+													val fr = cardFocusRequesters[idx]
+													if (fr != null && runCatching { fr.requestFocus() }.getOrDefault(false)) break
+												}
+												delay(40)
+											}
+										}
 									}
 								}
 							},

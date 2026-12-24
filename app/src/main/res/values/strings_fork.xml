@@ -68,4 +68,6 @@
     <string name="fork_pause_overlay_desc" translatable="false">Show cast and chapter jump buttons on a pause overlay during movies and shows</string>
     <string name="fork_watch_next_kids" translatable="false">Launcher rows for kid profiles</string>
     <string name="fork_watch_next_kids_desc" translatable="false">Allow kid profiles to publish Watch Next and preview channels on the TV home screen</string>
+    <string name="fork_remove_from_resume" translatable="false">Remove from Continue Watching</string>
+    <string name="fork_remove_from_resume_confirm" translatable="false">Remove “%1$s” from Continue Watching? Progress is reset, but it won’t be marked as watched.</string>
 </resources>
