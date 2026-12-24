@@ -71,7 +71,7 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 | `data/service/BackgroundService.kt` | Requests backdrops at screen width instead of full size, and only keeps the visible one decoded |
 | `di/AppModule.kt` | Image memory cache of 15% instead of 25% |
 | `di/KoinInitializer.kt`, `di/PreferenceModule.kt`, `preference/PreferencesRepository.kt` | `forkModule`, and loading `ForkPreferences` with the other preferences |
-| `ui/browsing/MainActivity.kt` | Draws the stage behind all screens; a trailer that covers the screen gets the keys and back first |
+| `ui/browsing/MainActivity.kt` | Draws the stage behind all screens; a trailer that covers the screen gets the keys and back first; `dispatchKeyEvent` routes next-episode card keys before player overlay consumes them |
 | `ui/browsing/EnhancedBrowseFragment.java`, `BrowseRecordingsFragment.java`, `BrowseViewFragment.java`, `BrowseFolderFragment.kt`, `layout/enhanced_detail_browse.xml` | Navigation bar, and the stage instead of their own title, info and background |
 | `ui/browsing/BrowseGridFragment.java` | Movies, shows and collections get the poster wall with the stage next to it (`layout/fork_grid_browse.xml`) |
 | `ui/itemdetail/FullDetailsFragment.java`, `FullDetailsFragmentHelper.kt`, `ui/DetailRowView.kt`, `ui/presentation/MyDetailsOverviewRowPresenter.kt` | Details on the stage (`layout/fork_row_details.xml`), trailers play in the app, up to 7 visible buttons |
@@ -134,7 +134,8 @@ git push --force-with-lease github master release/v<old>
 ## Home discovery, next-episode card, and profiles & kids
 
 Discovery rows (Customization -> *Because you watched rows* / *Favorites row*):
-- Row toggles are in `ForkPreferences` (server display prefs `"deexfin"`). Turning one off or back on is applied as soon as home resumes.
+- Row toggles are in `ForkPreferences` (server display prefs `"deexfin"`). They apply when home resumes and immediately when
+  the settings dialog closes (`HomeRowsFragment` watches `SettingsViewModel.visible`, since `SettingsDialog` leaves home resumed).
 - "Because you watched" fetches 50 similar items and keeps the first 20 with `played != true` and `unplayedItemCount != 0`
   (`unwatchedSimilarItems()`), because on Jellyfin 10.11 series often have `played` unset.
 - Rows are `DiscoveryItemRowAdapter` instances with a chunk size of 0 (leanback paging never mixes in upstream queries) and
@@ -149,6 +150,10 @@ Next-episode card (`fork/playback/`, on the legacy player):
 - Controls overlay hidden: first direction key highlights *Play next*, Left/Right move between *Play next* and *Dismiss*, OK
   activates a highlighted button (OK with nothing highlighted still pauses), Back dismisses the card for this episode, Up/Down
   on a focused card releases the highlight. Dismissal lasts until the episode changes; controls opening hides the card.
+- Keys are routed from `MainActivity.dispatchKeyEvent` via `NextEpisodeCardKeyRouter` because `PlaybackSupportFragment`'s key
+  intercept listener is only wired to its `VerticalGridView` (focus on the player `SeekBar` or video surface never reaches it).
+  Remote Back also uses a Compose `BackHandler` on the card, because Android 13+ `OnBackPressed`/`OnBackInvoked` back presses
+  reach the player without going through `dispatchKeyEvent`. Held OK repeats and paired ACTION_UP are swallowed by the card.
 - *Play next* runs `PlaybackController.next()` in place (adding the fetched next episode with `ensureNextItem` if the queue
   didn't already have one), so the player fragment is never replaced. Next episode comes from the queue first, then
   `TvShowsApi.getEpisodes(startItemId = current.id)` picking the first item that isn't the current one.

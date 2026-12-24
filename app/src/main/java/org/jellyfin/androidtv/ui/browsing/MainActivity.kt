@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import org.jellyfin.androidtv.auth.repository.SessionRepository
 import org.jellyfin.androidtv.auth.repository.UserRepository
+import org.jellyfin.androidtv.fork.playback.NextEpisodeCardKeyRouter // Fork
 import org.jellyfin.androidtv.fork.stage.StageBackground
 import org.jellyfin.androidtv.fork.stage.StageController
 import org.jellyfin.androidtv.integration.LeanbackChannelWorker
@@ -132,8 +133,8 @@ class MainActivity : FragmentActivity() {
 
 	// Fork: a trailer that covers the screen gets the keys first
 	@SuppressLint("RestrictedApi") // False positive, activities may override it
-	override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-		stageController.handleKey(event) || super.dispatchKeyEvent(event)
+	override fun dispatchKeyEvent(event: KeyEvent): Boolean = // Fork: next-episode card keys before player overlay consumes them
+		stageController.handleKey(event) || NextEpisodeCardKeyRouter.dispatch(event) || super.dispatchKeyEvent(event)
 
 	// Forward key events to fragments
 
