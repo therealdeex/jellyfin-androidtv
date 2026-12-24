@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.fork.settings.stageSettings
 import org.jellyfin.androidtv.integration.LeanbackChannelWorker
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.ui.base.Icon
@@ -96,6 +97,8 @@ fun SettingsCustomizationScreen() {
 				modifier = Modifier.focusKey("series_thumbnails_enabled")
 			)
 		}
+
+		stageSettings() // Fork
 
 		if (leanbackChannelWorkerAvailable) item {
 			var tvProviderEnabled by rememberPreference(userPreferences, UserPreferences.tvProviderEnabled)

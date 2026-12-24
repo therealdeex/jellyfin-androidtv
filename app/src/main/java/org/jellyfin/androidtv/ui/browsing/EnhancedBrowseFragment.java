@@ -8,8 +8,6 @@ import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -36,8 +34,10 @@ import org.jellyfin.androidtv.constant.QueryType;
 import org.jellyfin.androidtv.data.model.DataRefreshService;
 import org.jellyfin.androidtv.data.querying.GetUserViewsRequest;
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository;
-import org.jellyfin.androidtv.data.service.BackgroundService;
 import org.jellyfin.androidtv.databinding.EnhancedDetailBrowseBinding;
+import org.jellyfin.androidtv.fork.stage.StageBinding;
+import org.jellyfin.androidtv.fork.stage.StageLayout;
+import org.jellyfin.androidtv.fork.stage.StageRowsFragment;
 import org.jellyfin.androidtv.ui.GridButton;
 import org.jellyfin.androidtv.ui.itemhandling.BaseRowItem;
 import org.jellyfin.androidtv.ui.itemhandling.GridButtonBaseRowItem;
@@ -52,9 +52,7 @@ import org.jellyfin.androidtv.ui.presentation.GridButtonPresenter;
 import org.jellyfin.androidtv.ui.presentation.MutableObjectAdapter;
 import org.jellyfin.androidtv.ui.presentation.PositionableListRowPresenter;
 import org.jellyfin.androidtv.util.CoroutineUtils;
-import org.jellyfin.androidtv.util.InfoLayoutHelper;
 import org.jellyfin.androidtv.util.KeyProcessor;
-import org.jellyfin.androidtv.util.MarkdownRenderer;
 import org.jellyfin.androidtv.util.sdk.compat.JavaCompat;
 import org.jellyfin.sdk.api.client.ApiClient;
 import org.jellyfin.sdk.model.api.BaseItemDto;
@@ -68,9 +66,8 @@ import kotlin.Lazy;
 import kotlinx.serialization.json.Json;
 
 public class EnhancedBrowseFragment extends Fragment implements RowLoader, View.OnKeyListener {
-    protected TextView mTitle;
-    private LinearLayout mInfoRow;
-    private TextView mSummary;
+    // Fork: shows the selected item, replaces the title, info row, summary and BackgroundService
+    protected StageBinding stage;
 
     protected static final int BY_LETTER = 0;
     protected static final int GENRES = 1;
@@ -98,8 +95,6 @@ public class EnhancedBrowseFragment extends Fragment implements RowLoader, View.
     protected BaseRowItem mCurrentItem;
     protected ListRow mCurrentRow;
 
-    private Lazy<BackgroundService> backgroundService = inject(BackgroundService.class);
-    private Lazy<MarkdownRenderer> markdownRenderer = inject(MarkdownRenderer.class);
     private final Lazy<CustomMessageRepository> customMessageRepository = inject(CustomMessageRepository.class);
     private final Lazy<NavigationRepository> navigationRepository = inject(NavigationRepository.class);
     private final Lazy<ApiClient> api = inject(ApiClient.class);
@@ -111,6 +106,7 @@ public class EnhancedBrowseFragment extends Fragment implements RowLoader, View.
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        stage = StageBinding.create(this, StageLayout.HERO); // Fork
         mRowsAdapter = new MutableObjectAdapter<Row>(new PositionableListRowPresenter());
 
         setupViews();
@@ -122,13 +118,13 @@ public class EnhancedBrowseFragment extends Fragment implements RowLoader, View.
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         EnhancedDetailBrowseBinding binding = EnhancedDetailBrowseBinding.inflate(inflater, container, false);
 
-        mTitle = binding.title;
-        mInfoRow = binding.infoRow;
-        mSummary = binding.summary;
+        // Fork
+        boolean isLibrary = mFolder != null && (mFolder.getType() == BaseItemKind.USER_VIEW || mFolder.getType() == BaseItemKind.COLLECTION_FOLDER);
+        if (isLibrary) binding.navBar.setLibrary(mFolder.getId());
 
         // Inject the RowsSupportFragment in the results container
         if (getChildFragmentManager().findFragmentById(R.id.rowsFragment) == null) {
-            mRowsFragment = new AutoFocusRowsFragment();
+            mRowsFragment = new StageRowsFragment();
             getChildFragmentManager()
                     .beginTransaction()
                     .replace(R.id.rowsFragment, mRowsFragment).commit();
@@ -225,7 +221,7 @@ public class EnhancedBrowseFragment extends Fragment implements RowLoader, View.
 
     public void loadRows(List<BrowseRowDef> rows) {
         mRowsAdapter = new MutableObjectAdapter<Row>(new PositionableListRowPresenter());
-        mCardPresenter = new CardPresenter(false, 140);
+        mCardPresenter = new CardPresenter(false, ImageType.POSTER, 140, false, true); // Fork: titles are on the stage
         ClassPresenterSelector ps = new ClassPresenterSelector();
         ps.addClassPresenter(GridButtonBaseRowItem.class, new GridButtonPresenter(155, 140));
         ps.addClassPresenter(BaseRowItem.class, mCardPresenter);
@@ -461,13 +457,9 @@ public class EnhancedBrowseFragment extends Fragment implements RowLoader, View.
         public void onItemSelected(Presenter.ViewHolder itemViewHolder, Object item,
                                    RowPresenter.ViewHolder rowViewHolder, Row row) {
             if (!(item instanceof BaseRowItem)) {
-                mTitle.setText(mFolder != null ? mFolder.getName() : "");
-                mInfoRow.removeAllViews();
-                mSummary.setText("");
+                stage.showText(mFolder != null ? mFolder.getName() : ""); // Fork
                 mCurrentItem = null;
                 mCurrentRow = null;
-                // Fill in default background
-                backgroundService.getValue().clearBackgrounds();
                 return;
             }
 
@@ -475,21 +467,10 @@ public class EnhancedBrowseFragment extends Fragment implements RowLoader, View.
 
             mCurrentItem = rowItem;
             mCurrentRow = (ListRow) row;
-            mInfoRow.removeAllViews();
-
-            mTitle.setText(rowItem.getName(requireContext()));
-
-            String summary = rowItem.getSummary(requireContext());
-            if (summary != null)
-                mSummary.setText(markdownRenderer.getValue().toMarkdownSpanned(summary));
-            else mSummary.setText(null);
-
-            InfoLayoutHelper.addInfoRow(requireContext(), rowItem.getBaseItem(), mInfoRow, true);
+            stage.show(rowItem); // Fork
 
             ItemRowAdapter adapter = (ItemRowAdapter) ((ListRow) row).getAdapter();
             adapter.loadMoreItemsIfNeeded(adapter.indexOf(rowItem));
-
-            backgroundService.getValue().setBackground(rowItem.getBaseItem());
         }
     }
 }

@@ -26,15 +26,26 @@ class TextUnderButton @JvmOverloads constructor(
 		if (AndroidVersion.isAtLeastO) defaultFocusHighlightEnabled = false
 	}
 
+	// Fork: a pill with the label inside
+	var primary: Boolean = false
+		set(value) {
+			field = value
+			val padding = if (value) 18.dp(context) else 0
+			binding.pill.setPaddingRelative(padding, 0, if (value) 22.dp(context) else 0, 0)
+			setPaddingRelative(0, 0, if (value) 10.dp(context) else 0, 0)
+			setLabel(binding.label.text?.toString())
+		}
+
 	fun setLabel(text: String?) {
-		binding.label.isVisible = text != null
+		binding.label.isVisible = text != null && !primary
 		binding.label.text = text
+		binding.inlineLabel.isVisible = text != null && primary // Fork
+		binding.inlineLabel.text = text // Fork
 		binding.imageButton.contentDescription = text
 	}
 
 	fun setIcon(@DrawableRes resource: Int, maxHeight: Int? = null) {
 		binding.imageButton.setImageResource(resource)
-		binding.imageButton.maxHeight = maxHeight ?: Int.MAX_VALUE
 	}
 
 	fun setPadding(padding: Int?) {

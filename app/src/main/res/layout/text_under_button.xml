@@ -1,38 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Fork: round buttons, and a pill with the label inside for the main action -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:duplicateParentState="true"
-    android:layoutDirection="ltr">
+    android:gravity="center_horizontal"
+    android:minWidth="76dp"
+    android:orientation="vertical">
 
-    <androidx.appcompat.widget.AppCompatImageView
-        android:id="@+id/imageButton"
-        style="@style/Button.Default"
-        android:layout_width="70dp"
+    <LinearLayout
+        android:id="@+id/pill"
+        android:layout_width="wrap_content"
         android:layout_height="40dp"
-        android:layout_alignParentTop="true"
-        android:layout_centerHorizontal="true"
-        android:clickable="false"
+        android:background="@drawable/fork_pill_background"
         android:duplicateParentState="true"
-        app:tint="@drawable/button_icon_tint"
-        tools:ignore="UnusedAttribute"
-        tools:src="@drawable/ic_play"
-        android:layoutDirection="locale" />
+        android:gravity="center"
+        android:minWidth="40dp"
+        android:orientation="horizontal">
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/imageButton"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:duplicateParentState="true"
+            android:scaleType="fitCenter"
+            app:tint="@drawable/button_icon_tint"
+            tools:ignore="ContentDescription"
+            tools:src="@drawable/ic_play" />
+
+        <TextView
+            android:id="@+id/inlineLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:duplicateParentState="true"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:textColor="@drawable/button_default_text"
+            android:textSize="14sp"
+            android:visibility="gone"
+            tools:text="Resume" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/label"
-        android:layout_width="85dp"
+        android:layout_width="76dp"
         android:layout_height="wrap_content"
-        android:layout_below="@+id/imageButton"
-        android:layout_centerHorizontal="true"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="4dp"
         android:alpha=".7"
         android:gravity="center"
         android:maxLines="2"
-        android:paddingStart="5dp"
-        android:paddingEnd="5dp"
-        android:textSize="12sp"
+        android:paddingStart="2dp"
+        android:paddingEnd="2dp"
+        android:textSize="11sp"
         tools:text="TextView" />
-</RelativeLayout>
+</LinearLayout>

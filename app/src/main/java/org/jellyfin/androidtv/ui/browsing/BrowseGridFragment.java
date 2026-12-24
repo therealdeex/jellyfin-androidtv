@@ -43,6 +43,10 @@ import org.jellyfin.androidtv.data.repository.CustomMessageRepository;
 import org.jellyfin.androidtv.data.service.BackgroundService;
 import org.jellyfin.androidtv.databinding.HorizontalGridBrowseBinding;
 import org.jellyfin.androidtv.databinding.PopupEmptyBinding;
+import org.jellyfin.androidtv.fork.nav.NavBarView;
+import org.jellyfin.androidtv.fork.stage.LibraryPane;
+import org.jellyfin.androidtv.fork.stage.StageBinding;
+import org.jellyfin.androidtv.fork.stage.StageLayout;
 import org.jellyfin.androidtv.preference.LibraryPreferences;
 import org.jellyfin.androidtv.preference.PreferencesRepository;
 import org.jellyfin.androidtv.ui.AlphaPickerView;
@@ -127,6 +131,10 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     private final double CARD_SPACING_HORIZONTAL_BANNER_PCT = 0.5; // 50% allow horizontal card overlapping for banners, otherwise spacing is too large
     private final int VIEW_SELECT_UPDATE_DELAY = 250; // delay in ms until we update the top-row info for a selected item
 
+    // Fork: the stage next to the grid shows the selected item, null when it's turned off or not useful for this library
+    @Nullable
+    private StageBinding mStage;
+
     private boolean mDirty = true; // CardHeight, RowDef or GridSize changed
 
     @Override
@@ -145,11 +153,17 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         mFolder = Json.Default.decodeFromString(BaseItemDto.Companion.serializer(), getArguments().getString(Extras.Folder));
         mParentId = mFolder.getId();
         mainTitle = mFolder.getName();
+        // Fork
+        if (LibraryPane.isEnabled(mFolder)) {
+            mStage = StageBinding.create(this, StageLayout.PANE);
+            mGridWidth = LibraryPane.gridWidth(requireContext());
+            mGridHeight = LibraryPane.gridHeight(requireContext());
+        }
         libraryPreferences = preferencesRepository.getValue().getLibraryPreferences(Objects.requireNonNull(mFolder.getDisplayPreferencesId()));
         mPosterSizeSetting = libraryPreferences.get(LibraryPreferences.Companion.getPosterSize());
         mImageType = libraryPreferences.get(LibraryPreferences.Companion.getImageType());
-        mGridDirection = libraryPreferences.get(LibraryPreferences.Companion.getGridDirection());
-        mCardFocusScale = getResources().getFraction(R.fraction.card_scale_focus, 1, 1);
+        mGridDirection = getGridDirection();
+        mCardFocusScale = Math.max(getResources().getFraction(R.fraction.card_scale_focus, 1, 1), 1.12); // Fork: keep some space with less zoom
 
         if (mGridDirection.equals(GridDirection.VERTICAL))
             setGridPresenter(new VerticalGridPresenter(FocusHighlight.ZOOM_FACTOR_LARGE, false));
@@ -191,8 +205,21 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
+        // Fork: another layout with the same views
+        if (mStage != null) {
+            View view = inflater.inflate(R.layout.fork_grid_browse, container, false);
+            view.<NavBarView>findViewById(R.id.navBar).setLibrary(mFolder.getId());
+            binding = HorizontalGridBrowseBinding.bind(view);
+            return view;
+        }
+
         binding = HorizontalGridBrowseBinding.inflate(inflater, container, false);
         return binding.getRoot();
+    }
+
+    // Fork: the grid next to the stage is always vertical
+    private GridDirection getGridDirection() {
+        return mStage != null ? GridDirection.VERTICAL : libraryPreferences.get(LibraryPreferences.Companion.getGridDirection());
     }
 
     @Override
@@ -427,6 +454,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
                 default:
                     throw new IllegalStateException("Unexpected value: " + mPosterSizeSetting);
             }
+            if (mStage != null) numCols = LibraryPane.columns(posterSize, imageType); // Fork
             ((VerticalGridPresenter) mGridPresenter).setNumberOfColumns(numCols);
         } else if (mGridPresenter instanceof HorizontalGridPresenter) {
             int numRows;
@@ -576,7 +604,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
 
         PosterSize posterSizeSetting = libraryPreferences.get(LibraryPreferences.Companion.getPosterSize());
         ImageType imageType = libraryPreferences.get(LibraryPreferences.Companion.getImageType());
-        GridDirection gridDirection = libraryPreferences.get(LibraryPreferences.Companion.getGridDirection());
+        GridDirection gridDirection = getGridDirection();
 
         if (mImageType != imageType || mPosterSizeSetting != posterSizeSetting || mGridDirection != gridDirection || mDirty) {
             determiningPosterSize = true;
@@ -617,7 +645,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     }
 
     private void buildAdapter() {
-        mCardPresenter = new CardPresenter(false, mImageType, mCardHeight, true);
+        mCardPresenter = new CardPresenter(false, mImageType, mCardHeight, true, mStage != null); // Fork: titles are on the stage
 
         Timber.d("buildAdapter cardHeight <%s> getCardWidthBy <%s> chunks <%s> type <%s>", mCardHeight, (int) getCardWidthBy(mCardHeight, mImageType, mFolder), mRowDef.getChunkSize(), mRowDef.getQueryType().toString());
 
@@ -930,6 +958,15 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         public void onItemSelected(Presenter.ViewHolder itemViewHolder, Object item,
                                    RowPresenter.ViewHolder rowViewHolder, Row row) {
             mHandler.removeCallbacks(mDelayedSetItem);
+            // Fork
+            if (mStage != null) {
+                mCurrentItem = item instanceof BaseRowItem ? (BaseRowItem) item : null;
+                if (mCurrentItem == null) mStage.showText(mainTitle);
+                else mStage.show(mCurrentItem);
+                if (mCurrentItem != null && !determiningPosterSize)
+                    mAdapter.loadMoreItemsIfNeeded(mAdapter.indexOf(mCurrentItem));
+                return;
+            }
             if (!(item instanceof BaseRowItem)) {
                 mCurrentItem = null;
                 binding.title.setText(mainTitle);

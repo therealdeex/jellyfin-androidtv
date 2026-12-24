@@ -6,6 +6,7 @@ import android.widget.ImageView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,10 +49,12 @@ import org.jellyfin.androidtv.ui.itemhandling.GridButtonBaseRowItem
 import org.jellyfin.androidtv.util.ImageHelper
 import org.jellyfin.androidtv.util.apiclient.JellyfinImage
 import org.jellyfin.androidtv.util.apiclient.getUrl
+import org.jellyfin.androidtv.util.apiclient.itemBackdropImages
 import org.jellyfin.androidtv.util.getActivity
 import org.jellyfin.design.Tokens
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageType as SdkImageType
 import org.koin.compose.koinInject
 
 class CardPresenter(
@@ -59,7 +62,9 @@ class CardPresenter(
 	val imageType: ImageType,
 	val staticHeight: Int,
 	val uniformAspect: Boolean,
+	val titleOnStage: Boolean, // Fork: only pictures, the stage shows the title of the focused card
 ) : Presenter() {
+	constructor(showInfo: Boolean, imageType: ImageType, staticHeight: Int, uniformAspect: Boolean) : this(showInfo, imageType, staticHeight, uniformAspect, false) // Fork
 	constructor(showInfo: Boolean, imageType: ImageType, staticHeight: Int) : this(showInfo, imageType, staticHeight, false)
 	constructor(showInfo: Boolean, staticHeight: Int) : this(showInfo, ImageType.POSTER, staticHeight)
 	constructor(showInfo: Boolean) : this(showInfo, 150)
@@ -110,6 +115,7 @@ class CardPresenter(
 					imageType = imageType,
 					staticHeight = staticHeight,
 					uniformAspect = uniformAspect,
+					titleOnStage = titleOnStage,
 				)
 			}
 
@@ -285,6 +291,7 @@ private fun CardViewHolderContent(
 	imageType: ImageType,
 	staticHeight: Int,
 	uniformAspect: Boolean,
+	titleOnStage: Boolean,
 ) {
 	val context = LocalContext.current
 	val localDensity = LocalDensity.current
@@ -294,7 +301,10 @@ private fun CardViewHolderContent(
 	val displayConfig = remember(item, imageType, uniformAspect) { item?.getDisplayConfig(imageType, uniformAspect) }
 	if (item == null || displayConfig == null) return
 
-	val image = displayConfig.image
+	// Fork: wide cards without a thumb use the backdrop
+	val image = if (titleOnStage && imageType == ImageType.THUMB && displayConfig.image?.type != SdkImageType.THUMB)
+		item.baseItem?.itemBackdropImages?.firstOrNull() ?: displayConfig.image
+	else displayConfig.image
 	val aspectRatio = displayConfig.aspectRatio.takeIf { it >= 0.1f }
 		?: image?.aspectRatio?.takeIf { it >= 0.1f } ?: 1f
 
@@ -304,7 +314,7 @@ private fun CardViewHolderContent(
 		else -> DpSize(150.dp * aspectRatio, 150.dp)
 	}
 
-	val usePreview = displayConfig.overrideShowInfo ?: showInfo
+	val usePreview = !titleOnStage && displayConfig.overrideShowInfo ?: showInfo // Fork: titleOnStage
 
 	val card = @Composable {
 		ItemCard(
@@ -341,7 +351,7 @@ private fun CardViewHolderContent(
 				}
 			},
 			overlay = {
-				val showInfo = !usePreview && item.showCardInfoOverlay
+				val showInfo = !usePreview && item.showCardInfoOverlay && (!titleOnStage || image == null) // Fork: titleOnStage
 				item.baseItem?.let { baseItem ->
 					ItemCardBaseItemOverlay(
 						item = baseItem,
@@ -375,6 +385,8 @@ private fun CardViewHolderContent(
 			},
 			modifier = Modifier
 				.size(size)
+				// Fork: outline the focused card
+				.then(if (focused) Modifier.border(2.dp, Tokens.Color.colorWhite, JellyfinTheme.shapes.medium) else Modifier)
 		)
 	}
 

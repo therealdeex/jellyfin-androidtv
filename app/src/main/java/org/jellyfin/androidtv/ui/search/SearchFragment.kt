@@ -31,8 +31,8 @@ import androidx.leanback.app.RowsSupportFragment
 import androidx.lifecycle.Lifecycle
 import org.jellyfin.androidtv.ui.search.composable.SearchTextInput
 import org.jellyfin.androidtv.ui.search.composable.SearchVoiceInput
-import org.jellyfin.androidtv.ui.shared.toolbar.MainToolbar
-import org.jellyfin.androidtv.ui.shared.toolbar.MainToolbarActiveButton
+import org.jellyfin.androidtv.fork.nav.NavBar
+import org.jellyfin.androidtv.fork.nav.NavTab
 import org.jellyfin.androidtv.util.speech.rememberSpeechRecognizerAvailability
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -71,7 +71,7 @@ class SearchFragment : Fragment() {
 		}
 
 		Column {
-			MainToolbar(MainToolbarActiveButton.Search)
+			NavBar(NavTab.Search) // Fork
 
 			Row(
 				horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -80,6 +80,7 @@ class SearchFragment : Fragment() {
 					.focusRestorer()
 					.focusGroup()
 					.padding(horizontal = 48.dp)
+					.padding(top = 12.dp) // Fork
 			) {
 				if (speechRecognizerAvailability) {
 					SearchVoiceInput(

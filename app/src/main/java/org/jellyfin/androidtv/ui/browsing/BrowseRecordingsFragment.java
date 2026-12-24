@@ -36,7 +36,7 @@ public class BrowseRecordingsFragment extends EnhancedBrowseFragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
-        mTitle.setText(getString(R.string.lbl_loading_elipses));
+        stage.showText(getString(R.string.lbl_loading_elipses)); // Fork
     }
 
     @Override

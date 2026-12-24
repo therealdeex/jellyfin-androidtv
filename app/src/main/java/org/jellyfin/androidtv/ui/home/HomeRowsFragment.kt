@@ -27,17 +27,19 @@ import kotlinx.coroutines.withTimeout
 import org.jellyfin.androidtv.auth.repository.UserRepository
 import org.jellyfin.androidtv.constant.CustomMessage
 import org.jellyfin.androidtv.constant.HomeSectionType
+import org.jellyfin.androidtv.constant.ImageType
 import org.jellyfin.androidtv.constant.LiveTvOption
 import org.jellyfin.androidtv.constant.QueryType
 import org.jellyfin.androidtv.data.model.DataRefreshService
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository
 import org.jellyfin.androidtv.data.repository.NotificationsRepository
 import org.jellyfin.androidtv.data.repository.UserViewsRepository
-import org.jellyfin.androidtv.data.service.BackgroundService
 import org.jellyfin.androidtv.fork.home.HomeDiscoveryRows
 import org.jellyfin.androidtv.fork.home.HomeFragmentDiscoveryRow
 import org.jellyfin.androidtv.fork.home.HomeFragmentSpotlightRow
-import org.jellyfin.androidtv.fork.home.HomeRowPresenterSelector
+import org.jellyfin.androidtv.fork.stage.StageBinding
+import org.jellyfin.androidtv.fork.stage.StageLayout
+import org.jellyfin.androidtv.fork.stage.alignBelowStage
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.UserSettingPreferences
 import org.jellyfin.androidtv.ui.GridButton
@@ -66,7 +68,6 @@ import kotlin.time.Duration.Companion.seconds
 
 class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyListener {
 	private val api by inject<ApiClient>()
-	private val backgroundService by inject<BackgroundService>()
 	private val playbackManager by inject<PlaybackManager>()
 	private val mediaManager by inject<MediaManager>()
 	private val notificationsRepository by inject<NotificationsRepository>()
@@ -86,6 +87,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 	private var currentItem: BaseRowItem? = null
 	private var currentRow: ListRow? = null
 	private var justLoaded = true
+	private lateinit var stage: StageBinding // Fork: shows the selected item instead of BackgroundService
 
 	// Special rows
 	private val notificationsRow by lazy { NotificationsHomeFragmentRow(lifecycleScope, notificationsRepository) }
@@ -97,8 +99,8 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 
-		// Fork: the spotlight row gets its own presenter
-		adapter = MutableObjectAdapter<Row>(HomeRowPresenterSelector(PositionableListRowPresenter()))
+		adapter = MutableObjectAdapter<Row>(PositionableListRowPresenter())
+		stage = StageBinding.create(this, StageLayout.HERO) // Fork
 
 		lifecycleScope.launch(Dispatchers.IO) {
 			val currentUser = withTimeout(30.seconds) {
@@ -111,6 +113,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			// Make sure the rows are empty
 			// Fork: the spotlight goes first, see FORK.md
 			val rows = mutableListOf<HomeFragmentRow>(spotlightRow)
+			val wideRows = mutableSetOf<HomeFragmentRow>() // Fork
 
 			// Fork: discovery rows go after Next Up, or after Continue watching without Next Up, otherwise last.
 			// With a section shown twice they go after the last one.
@@ -123,13 +126,18 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			// Actually add the sections
 			for (section in homesections) when (section) {
 				HomeSectionType.LATEST_MEDIA -> rows.add(helper.loadRecentlyAdded(userViewsRepository.views.first()))
-				HomeSectionType.LIBRARY_TILES_SMALL -> rows.add(HomeFragmentViewsRow(small = false))
-				HomeSectionType.LIBRARY_BUTTONS -> rows.add(HomeFragmentViewsRow(small = true))
-				HomeSectionType.RESUME -> rows.add(helper.loadResumeVideo()).also { if (section == discoveryAfter) discoveryIndex = rows.size } // Fork
+				// Fork: the libraries are in the navigation bar
+				HomeSectionType.LIBRARY_TILES_SMALL,
+				HomeSectionType.LIBRARY_BUTTONS -> Unit
+				HomeSectionType.RESUME -> rows.add(helper.loadResumeVideo().also(wideRows::add)).also {
+					if (section == discoveryAfter) discoveryIndex = rows.size // Fork
+				}
 				HomeSectionType.RESUME_AUDIO -> rows.add(helper.loadResumeAudio())
 				HomeSectionType.RESUME_BOOK -> Unit // Books are not (yet) supported
 				HomeSectionType.ACTIVE_RECORDINGS -> rows.add(helper.loadLatestLiveTvRecordings())
-				HomeSectionType.NEXT_UP -> rows.add(helper.loadNextUp()).also { if (section == discoveryAfter) discoveryIndex = rows.size } // Fork
+				HomeSectionType.NEXT_UP -> rows.add(helper.loadNextUp().also(wideRows::add)).also {
+					if (section == discoveryAfter) discoveryIndex = rows.size // Fork
+				}
 				HomeSectionType.LIVE_TV -> if (currentUser.policy?.enableLiveTvAccess == true) {
 					rows.add(HomeFragmentLiveTVRow(requireActivity(), userRepository))
 					rows.add(helper.loadOnNow())
@@ -141,12 +149,29 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 
 			// Add sections to layout
 			withContext(Dispatchers.Main) {
-				val cardPresenter = CardPresenter()
+				val cardPresenter = CardPresenter(
+					showInfo = false,
+					imageType = ImageType.POSTER,
+					staticHeight = 150,
+					uniformAspect = false,
+					titleOnStage = true, // Fork
+				)
+				// Fork: wide cards for what's being watched, episodes only have wide pictures
+				val wideCardPresenter = CardPresenter(
+					showInfo = false,
+					imageType = ImageType.THUMB,
+					staticHeight = 130,
+					uniformAspect = false,
+					titleOnStage = true,
+				)
 
 				// Add rows in order
 				notificationsRow.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
 				nowPlaying.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
-				for (row in rows) row.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
+				for (row in rows) {
+					val presenter = if (row in wideRows) wideCardPresenter else cardPresenter // Fork
+					row.addToRowsAdapter(requireContext(), presenter, adapter as MutableObjectAdapter<Row>)
+				}
 
 				// Wire up Live TV sibling rows so the On Now row removes the buttons row when empty
 				@Suppress("UNCHECKED_CAST")
@@ -194,6 +219,12 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 
 		// Subscribe to Audio messages
 		mediaManager.addAudioEventListener(this)
+	}
+
+	// Fork: keep the selected row right below the stage
+	override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+		super.onViewCreated(view, savedInstanceState)
+		alignBelowStage()
 	}
 
 	override fun onKey(v: View?, keyCode: Int, event: KeyEvent?): Boolean {
@@ -291,8 +322,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		) {
 			if (item !is BaseRowItem) {
 				currentItem = null
-				//fill in default background
-				backgroundService.clearBackgrounds()
+				stage.showText((item as? GridButton)?.text) // Fork
 			} else {
 				currentItem = item
 				currentRow = row as ListRow
@@ -300,7 +330,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 				val itemRowAdapter = row.adapter as? ItemRowAdapter
 				itemRowAdapter?.loadMoreItemsIfNeeded(itemRowAdapter.indexOf(item))
 
-				backgroundService.setBackground(item.baseItem)
+				stage.show(item) // Fork
 			}
 		}
 	}

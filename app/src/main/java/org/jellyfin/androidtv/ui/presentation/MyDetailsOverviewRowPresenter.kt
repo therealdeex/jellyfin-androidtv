@@ -1,12 +1,16 @@
 package org.jellyfin.androidtv.ui.presentation
 
 import android.view.ViewGroup
+import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.leanback.widget.RowPresenter
+import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.fork.stage.StageInfoView
 import org.jellyfin.androidtv.ui.DetailRowView
 import org.jellyfin.androidtv.ui.itemdetail.MyDetailsOverviewRow
 import org.jellyfin.androidtv.util.InfoLayoutHelper
 import org.jellyfin.androidtv.util.MarkdownRenderer
+import org.jellyfin.androidtv.util.dp
 import org.jellyfin.sdk.model.api.BaseItemKind
 
 class MyDetailsOverviewRowPresenter(
@@ -18,7 +22,19 @@ class MyDetailsOverviewRowPresenter(
 	) : RowPresenter.ViewHolder(detailRowView) {
 		private val binding get() = detailRowView.binding
 
+		// Fork: the views of fork_row_details.xml, null for titles that aren't on the stage
+		private val stageInfo: StageInfoView? = detailRowView.findViewById(R.id.stageInfo)
+		private val stageCredits: TextView? = detailRowView.findViewById(R.id.stageCredits)
+
+		private fun updateCredits() {
+			val credits = listOf(binding.infoTitle1 to binding.infoValue1, binding.infoTitle3 to binding.infoValue3)
+				.filter { (_, value) -> !value.text.isNullOrBlank() && value.text != "0" }
+				.joinToString("  ·  ") { (title, value) -> "${title.text} ${value.text}" }
+			stageCredits?.text = credits
+		}
+
 		fun setItem(row: MyDetailsOverviewRow) {
+			stageInfo?.setItem(row.item) // Fork
 			setTitle(row.item.name)
 
 			InfoLayoutHelper.addInfoRow(view.context, row.item, row.item.mediaSources?.getOrNull(row.selectedMediaSourceIndex), binding.fdMainInfoRow, false)
@@ -33,9 +49,16 @@ class MyDetailsOverviewRowPresenter(
 			binding.infoTitle3.text = row.infoItem3?.label
 			binding.infoValue3.text = row.infoItem3?.value
 
-			binding.mainImage.load(row.imageDrawable, null, null, 1.0, 0)
+			updateCredits() // Fork
+			if (stageInfo == null) binding.mainImage.load(row.imageDrawable, null, null, 1.0, 0) // Fork: the stage has the logo
 
 			setSummary(row.summary)
+
+			// Fork: only leave space on the left when there's something to put there
+			if (stageInfo == null) {
+				val hasInfo = listOf(binding.infoTitle1, binding.infoTitle2, binding.infoTitle3).any { !it.text.isNullOrBlank() }
+				binding.guideMainStart.setGuidelineBegin(if (hasInfo) 170.dp(view.context) else 56.dp(view.context))
+			}
 
 			if (row.item.type == BaseItemKind.PERSON) {
 				binding.fdSummaryText.maxLines = 9
@@ -61,8 +84,12 @@ class MyDetailsOverviewRowPresenter(
 
 		fun setInfoValue3(text: String?) {
 			binding.infoValue3.text = text
+			updateCredits() // Fork
 		}
 	}
+
+	// Fork: whether the item is on the stage, set before the row is shown
+	var onStage: Boolean = false
 
 	var viewHolder: ViewHolder? = null
 		private set
@@ -72,7 +99,7 @@ class MyDetailsOverviewRowPresenter(
 	}
 
 	override fun createRowViewHolder(parent: ViewGroup): ViewHolder {
-		val view = DetailRowView(parent.context)
+		val view = DetailRowView(parent.context, onStage = onStage)
 		viewHolder = ViewHolder(view, markdownRenderer)
 		return viewHolder!!
 	}

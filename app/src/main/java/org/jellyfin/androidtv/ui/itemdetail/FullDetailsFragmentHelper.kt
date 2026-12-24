@@ -12,6 +12,7 @@ import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.data.model.DataRefreshService
 import org.jellyfin.androidtv.data.repository.ItemMutationRepository
 import org.jellyfin.androidtv.data.repository.ItemRepository
+import org.jellyfin.androidtv.fork.trailer.youTubeTrailerIds
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.jellyfin.androidtv.util.TimeUtils
@@ -157,18 +158,10 @@ fun FullDetailsFragment.togglePlayed() {
 fun FullDetailsFragment.playTrailers() {
 	val localTrailerCount = mBaseItem.localTrailerCount ?: 0
 
-	// External trailer
-	if (localTrailerCount < 1) try {
-		val intent = getExternalTrailerIntent(requireContext(), mBaseItem)
-		if (intent != null) startActivity(intent)
-	} catch (exception: ActivityNotFoundException) {
-		Timber.w(exception, "Unable to open external trailer")
-		Toast.makeText(
-			requireContext(),
-			getString(R.string.no_player_message),
-			Toast.LENGTH_LONG
-		).show()
-	} else lifecycleScope.launch {
+	// Fork: play YouTube trailers in the app
+	if (localTrailerCount < 1 && mBaseItem.youTubeTrailerIds().isNotEmpty()) stage.playFullScreen(mBaseItem) { playExternalTrailer() }
+	else if (localTrailerCount < 1) playExternalTrailer()
+	else lifecycleScope.launch {
 		val api by inject<ApiClient>()
 
 		try {
@@ -184,6 +177,21 @@ fun FullDetailsFragment.playTrailers() {
 				Toast.LENGTH_LONG
 			).show()
 		}
+	}
+}
+
+// Fork: moved out of playTrailers
+private fun FullDetailsFragment.playExternalTrailer() {
+	try {
+		val intent = getExternalTrailerIntent(requireContext(), mBaseItem)
+		if (intent != null) startActivity(intent)
+	} catch (exception: ActivityNotFoundException) {
+		Timber.w(exception, "Unable to open external trailer")
+		Toast.makeText(
+			requireContext(),
+			getString(R.string.no_player_message),
+			Toast.LENGTH_LONG
+		).show()
 	}
 }
 

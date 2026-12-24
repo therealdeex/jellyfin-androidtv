@@ -6,6 +6,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.View.OnFocusChangeListener
 import android.widget.FrameLayout
+import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.databinding.ViewRowDetailsBinding
 
 class DetailRowView @JvmOverloads constructor(
@@ -13,8 +14,13 @@ class DetailRowView @JvmOverloads constructor(
 	attrs: AttributeSet? = null,
 	defStyleAttr: Int = 0,
 	defStyleRes: Int = 0,
+	onStage: Boolean = false, // Fork: the title is on the stage
 ) : FrameLayout(context, attrs, defStyleAttr, defStyleRes) {
-	val binding = ViewRowDetailsBinding.inflate(LayoutInflater.from(context), this, true)
+	// Fork: another layout with the same views for the stage
+	val binding = LayoutInflater.from(context).let { inflater ->
+		if (onStage) ViewRowDetailsBinding.bind(inflater.inflate(R.layout.fork_row_details, this, false).also(::addView))
+		else ViewRowDetailsBinding.inflate(inflater, this, true)
+	}
 
 	/**
 	 * Keeps track of the last selected button and reselect it when navigating back to the buttons row.
