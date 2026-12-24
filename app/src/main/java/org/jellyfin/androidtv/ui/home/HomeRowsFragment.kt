@@ -37,6 +37,7 @@ import org.jellyfin.androidtv.data.repository.UserViewsRepository
 import org.jellyfin.androidtv.fork.home.HomeDiscoveryRows
 import org.jellyfin.androidtv.fork.home.HomeFragmentDiscoveryRow
 import org.jellyfin.androidtv.fork.home.HomeFragmentSpotlightRow
+import org.jellyfin.androidtv.fork.stage.RowSelectionListener
 import org.jellyfin.androidtv.fork.stage.StageBinding
 import org.jellyfin.androidtv.fork.stage.StageLayout
 import org.jellyfin.androidtv.fork.stage.alignBelowStage
@@ -193,7 +194,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		}
 
 		onItemViewSelectedListener = CompositeSelectedListener().apply {
-			registerListener(ItemViewSelectedListener())
+			registerListener(RowSelectionListener(ItemViewSelectedListener())) // Fork
 		}
 
 		customMessageRepository.message

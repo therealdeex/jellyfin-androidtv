@@ -7,7 +7,6 @@ import androidx.leanback.app.RowsSupportFragment
 import androidx.leanback.widget.HeaderItem
 import androidx.leanback.widget.ListRow
 import androidx.leanback.widget.OnItemViewClickedListener
-import androidx.leanback.widget.OnItemViewSelectedListener
 import androidx.leanback.widget.Presenter
 import androidx.leanback.widget.Row
 import androidx.leanback.widget.RowPresenter
@@ -20,6 +19,7 @@ import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.constant.Extras
 import org.jellyfin.androidtv.constant.ImageType
 import org.jellyfin.androidtv.fork.nav.NavBarView
+import org.jellyfin.androidtv.fork.stage.RowSelectionListener
 import org.jellyfin.androidtv.fork.stage.StageBinding
 import org.jellyfin.androidtv.fork.stage.StageLayout
 import org.jellyfin.androidtv.fork.stage.StageRowsFragment
@@ -81,7 +81,7 @@ abstract class BrowseFolderFragment : Fragment(R.layout.enhanced_detail_browse),
 				)
 			}
 		}
-		fragment.onItemViewSelectedListener = OnItemViewSelectedListener { _: Presenter.ViewHolder?, item: Any?, _: RowPresenter.ViewHolder?, row: Row ->
+		fragment.onItemViewSelectedListener = RowSelectionListener { _, item, _, row ->
 			if (item !is BaseRowItem) {
 				stage.showText(folder?.name)
 			} else {
