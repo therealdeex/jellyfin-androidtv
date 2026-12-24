@@ -36,11 +36,15 @@ import androidx.leanback.widget.Presenter;
 import androidx.leanback.widget.Row;
 import androidx.leanback.widget.RowPresenter;
 import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleOwnerKt; // Fork
 
 import org.jellyfin.androidtv.R;
 import org.jellyfin.androidtv.constant.CustomMessage;
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository;
 import org.jellyfin.androidtv.data.service.BackgroundService;
+import org.jellyfin.androidtv.fork.playback.NextEpisodeCardSession; // Fork
+import org.jellyfin.androidtv.fork.playback.NextEpisodeKeyResult; // Fork
+import org.jellyfin.androidtv.ui.playback.segment.MediaSegmentRepository; // Fork
 import org.jellyfin.androidtv.databinding.OverlayTvGuideBinding;
 import org.jellyfin.androidtv.databinding.VlcPlayerInterfaceBinding;
 import org.jellyfin.androidtv.ui.GuideChannelHeader;
@@ -133,6 +137,8 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private final Lazy<PlaybackControllerContainer> playbackControllerContainer = inject(PlaybackControllerContainer.class);
     private final Lazy<CustomMessageRepository> customMessageRepository = inject(CustomMessageRepository.class);
     private final Lazy<NavigationRepository> navigationRepository = inject(NavigationRepository.class);
+    private final Lazy<MediaSegmentRepository> mediaSegmentRepository = inject(MediaSegmentRepository.class); // Fork
+    private NextEpisodeCardSession nextEpisodeSession; // Fork
     private final Lazy<BackgroundService> backgroundService = inject(BackgroundService.class);
     private final Lazy<ImageHelper> imageHelper = inject(ImageHelper.class);
 
@@ -223,12 +229,43 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         if (playbackController != null) {
             playbackController.init(new VideoManager(requireActivity(), view, helper), this);
         }
+
+        // Fork: next-episode card
+        nextEpisodeSession = new NextEpisodeCardSession(
+                requireContext(),
+                LifecycleOwnerKt.getLifecycleScope(getViewLifecycleOwner()),
+                api.getValue(),
+                mediaSegmentRepository.getValue()
+        );
+        nextEpisodeSession.setOnUiChanged(ui -> {
+            if (binding != null) binding.nextEpisodeCard.render(ui);
+            return kotlin.Unit.INSTANCE;
+        });
+        binding.nextEpisodeCard.setOnPlayNext(() -> {
+            playNextFromNextEpisodeCard();
+            return kotlin.Unit.INSTANCE;
+        });
+        binding.nextEpisodeCard.setOnDismiss(() -> {
+            if (nextEpisodeSession != null) nextEpisodeSession.dismiss();
+            return kotlin.Unit.INSTANCE;
+        });
+    }
+
+    // Fork: plays the card's next episode in place through the existing queue controller
+    private void playNextFromNextEpisodeCard() {
+        if (nextEpisodeSession == null) return;
+        PlaybackController playbackController = playbackControllerContainer.getValue().getPlaybackController();
+        nextEpisodeSession.playNext(playbackController);
     }
 
     @Override
     public void onDestroyView() {
         super.onDestroyView();
 
+        if (nextEpisodeSession != null) { // Fork
+            nextEpisodeSession.close();
+            nextEpisodeSession = null;
+        }
         binding = null;
         // To fix race condition in hide timer
         mIsVisible = false;
@@ -389,6 +426,10 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private OnBackPressedCallback backPressedCallback = new OnBackPressedCallback(true) {
         @Override
         public void handleOnBackPressed() {
+            if (nextEpisodeSession != null && nextEpisodeSession.getController().getVisible()) { // Fork
+                nextEpisodeSession.dismiss();
+                return;
+            }
             if (mPopupPanelVisible) {
                 // back should just hide the popup panel
                 hidePopupPanel();
@@ -494,6 +535,22 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
                         playbackControllerContainer.getValue().getPlaybackController().seek(binding.skipOverlay.getTargetPositionMs(), true);
                         leanbackOverlayFragment.setShouldShowOverlay(false);
                         if (binding != null) clearSkipOverlay();
+                        return true;
+                    }
+                }
+
+                // Fork: next-episode card keys when player controls are hidden
+                if (nextEpisodeSession != null && !mIsVisible && !mGuideVisible && !mPopupPanelVisible) {
+                    nextEpisodeSession.onPosition(
+                            playbackControllerContainer.getValue().getPlaybackController().getCurrentPosition(),
+                            playbackControllerContainer.getValue().getPlaybackController().getDuration(),
+                            true
+                    );
+                    NextEpisodeKeyResult cardResult = nextEpisodeSession.handleKey(keyCode, event.getAction());
+                    if (cardResult instanceof NextEpisodeKeyResult.PlayNext) {
+                        playNextFromNextEpisodeCard();
+                        return true;
+                    } else if (cardResult instanceof NextEpisodeKeyResult.Consumed) {
                         return true;
                     }
                 }
@@ -1218,6 +1275,11 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
 
     public void setCurrentTime(long time) {
         binding.skipOverlay.setCurrentPositionMs(time);
+        if (nextEpisodeSession != null) { // Fork
+            PlaybackController playbackController = playbackControllerContainer.getValue().getPlaybackController();
+            long duration = playbackController != null ? playbackController.getDuration() : 0L;
+            nextEpisodeSession.onPosition(time, duration, !mIsVisible && !mGuideVisible && !mPopupPanelVisible);
+        }
         if (leanbackOverlayFragment != null)
             leanbackOverlayFragment.updateCurrentPosition();
     }
@@ -1241,6 +1303,10 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     public void updateDisplay() {
         BaseItemDto current = playbackControllerContainer.getValue().getPlaybackController().getCurrentlyPlayingItem();
         if (current != null && getContext() != null) {
+            if (nextEpisodeSession != null) { // Fork
+                PlaybackController playbackController = playbackControllerContainer.getValue().getPlaybackController();
+                nextEpisodeSession.onItemStarted(current, playbackController.isLiveTv(), playbackController.getNextItem());
+            }
             leanbackOverlayFragment.mediaInfoChanged();
             leanbackOverlayFragment.onFullyInitialized();
             leanbackOverlayFragment.recordingStateChanged();
