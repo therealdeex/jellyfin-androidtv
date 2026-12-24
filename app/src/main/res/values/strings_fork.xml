@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Fork-only strings, in English only. Kept out of strings.xml so upstream translation updates never conflict. -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name_fork_release" translatable="false" tools:ignore="UnusedResources">Jellyfin Deex</string>
-    <string name="app_name_fork_debug" translatable="false" tools:ignore="UnusedResources">Jellyfin Deex Debug</string>
+    <string name="app_name_fork_release" translatable="false" tools:ignore="UnusedResources">Deexfin</string>
+    <string name="app_name_fork_debug" translatable="false" tools:ignore="UnusedResources">Deexfin Debug</string>
     <string name="fork_time_left" translatable="false">%1$s left</string>
     <string name="fork_trailer_preview" translatable="false">Trailer previews</string>
     <string name="fork_trailer_preview_description" translatable="false">Play the trailer when a movie or show keeps the focus</string>

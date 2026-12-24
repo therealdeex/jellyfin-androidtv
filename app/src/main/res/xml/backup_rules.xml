@@ -6,10 +6,10 @@
         <!-- UserPreferences (default shared preferences, named after the fork application id) -->
         <include
             domain="sharedpref"
-            path="dev.deex.jellyfin.androidtv_preferences" />
+            path="dev.deex.deexfin_preferences" />
         <include
             domain="sharedpref"
-            path="dev.deex.jellyfin.androidtv.debug_preferences" />
+            path="dev.deex.deexfin.debug_preferences" />
         <!-- SystemPreferences -->
         <include
             domain="sharedpref"
@@ -25,10 +25,10 @@
         <!-- UserPreferences (default shared preferences, named after the fork application id) -->
         <include
             domain="sharedpref"
-            path="dev.deex.jellyfin.androidtv_preferences" />
+            path="dev.deex.deexfin_preferences" />
         <include
             domain="sharedpref"
-            path="dev.deex.jellyfin.androidtv.debug_preferences" />
+            path="dev.deex.deexfin.debug_preferences" />
         <!-- SystemPreferences -->
         <include
             domain="sharedpref"
