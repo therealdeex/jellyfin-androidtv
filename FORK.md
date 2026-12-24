@@ -75,6 +75,8 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 | `ui/browsing/SuggestedMoviesFragment.kt` | "Because you watched" only uses movies that were played |
 | `ui/home/HomeRowsFragment.kt` | Adds the spotlight row (`fork/home/`) first, and the discovery rows after Next Up, or after Continue watching without Next Up, otherwise last, and refreshes them on resume. Shows the selected item on the stage, wide cards for Continue watching and Next up, no library tiles (they are in the navigation bar). `UserDataChanged` refreshes only affected cards in place and updates the discovery rows without rebuilding other rows |
 | `ui/search/SearchFragment.kt` | Navigation bar instead of the toolbar; overlays recents/suggestions when blank and hints on no results (`fork/search/`) |
+| `ui/home/HomeRowsFragment.kt` (additional Fork edit), `util/KeyProcessor.java`, `data/repository/ItemMutationRepository.kt` | Long-press item menu `Remove from Continue Watching` with confirmation: `clearResumeProgress` sets `playbackPositionTicks` to 0 via `/UserItems/{id}/UserData` (keeps unwatched/favorites, verified on 10.11), and `UserDataChanged` removes zero-position items from `QueryType.Resume` rows in place |
+| `ui/itemhandling/ItemLauncherHelper.kt` | `getUserViewDestination` prefers filter grid over smart screen when `libraryFilterGrid` is enabled |
 | `ui/navigation/NavigationRepository.kt` | Routes the home destination to `KidHomeFragment` for kid-flagged profiles (own fragment class so `HomeRowsFragment` never swaps inside a dying view) |
 | `data/service/BackgroundService.kt` | Requests backdrops at screen width instead of full size, and only keeps the visible one decoded |
 | `di/AppModule.kt` | Image memory cache of 15% instead of 25% |
@@ -222,7 +224,10 @@ Features:
   genre suggestions, plus matching hints when a search returns no results (`fork/search/`). Also the library filter
   grid (`fork/library/`): Compose poster grid with a filter sheet (genres, official ratings, years, unwatched, favorites,
   HD/4K, subtitles via `FilterApi.getQueryFilters` and `getQueryFiltersLegacy`), sort field/direction, an A–Z jump rail,
-  and state saved per library on the device. Toggle in Customization.
+  and state saved per library on the device. Paged loading (`LibraryGridPager`): page 0 (48 items) loads immediately and
+  other pages fetch on scroll into a window sized by `totalRecordCount`, while a lightweight A–Z index (SortName only)
+  builds in background batches for exact letter jumps. Legacy filter options omit `mediaTypes` because Series have no
+  MediaType on Jellyfin 12.4 (passing Video returned empty filters for TV libraries). Toggle in Customization.
 - **Profiles and kids mode:** Done (foundation): local kid flag per user, parent PIN (4-8 digits) required to leave a
   kid profile or open settings (kids can no longer turn off `always_authenticate`), per-profile screensaver settings.
   Done: quick one-tap profile switcher from the avatar in `NavBar` (switching into a kid profile never asks for the

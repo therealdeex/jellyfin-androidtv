@@ -299,10 +299,22 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 
 		discoveryRow.onUserDataChanged(changes)
 
+		val resumeUpdate = org.jellyfin.androidtv.fork.home.resumeRowUpdate(changes) // Fork
 		val changedIds = changes.map { it.itemId }.toSet()
 		for (i in 0 until adapter.size()) {
 			val rowAdapter = (adapter.get(i) as? ListRow)?.adapter as? ItemRowAdapter
 			if (rowAdapter != null && rowAdapter !is DiscoveryItemRowAdapter) {
+				// Fork: remove cleared-progress cards from Continue Watching immediately
+				if (rowAdapter.queryType == org.jellyfin.androidtv.constant.QueryType.Resume) {
+					val ids = resumeUpdate.removeIds + resumeUpdate.refreshIds
+					rowAdapter.filterIsInstance<BaseItemDtoBaseRowItem>()
+						.filter { it.baseItem?.id in ids }
+						.forEach { rowItem ->
+							if (rowItem.baseItem?.id in resumeUpdate.removeIds) rowAdapter.remove(rowItem)
+							else rowAdapter.refreshItem(api, this, rowItem)
+						}
+					continue
+				}
 				val matching = rowAdapter.filterIsInstance<BaseItemDtoBaseRowItem>()
 					.filter { it.baseItem?.id in changedIds }
 				matching.forEach { rowAdapter.refreshItem(api, this, it) }

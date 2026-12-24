@@ -102,9 +102,9 @@ fun PauseOverlayContent(ui: PauseOverlayUi, onSelect: (Int) -> Unit) {
 				}
 
 				if (ui.cast.isNotEmpty()) {
-					Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-						ui.cast.take(7).forEach { member ->
-							Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+						ui.cast.take(5).forEach { member ->
+							Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
 								Box(
 									modifier = Modifier
 										.size(36.dp)
@@ -120,7 +120,7 @@ fun PauseOverlayContent(ui: PauseOverlayUi, onSelect: (Int) -> Unit) {
 										)
 									}
 								}
-								Column(modifier = Modifier.width(96.dp)) {
+								Column {
 									Text(member.name, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 									if (!member.role.isNullOrBlank()) {
 										Text(member.role, color = Color(0xFFA5A5A5), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -189,6 +189,24 @@ private fun PauseActionPill(label: String, focused: Boolean, onClick: () -> Unit
 
 @Composable
 private fun ChapterCard(chapter: PauseChapterUi, focused: Boolean, onClick: () -> Unit) {
+	if (chapter.imageUrl == null) {
+		Column(
+			modifier = Modifier
+				.width(168.dp)
+				.height(76.dp)
+				.clip(RoundedCornerShape(8.dp))
+				.background(if (focused) Color(0xFF2E2E36) else Color(0xFF232329))
+				.border(2.dp, if (focused) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
+				.clickable(onClick = onClick)
+				.padding(horizontal = 10.dp, vertical = 8.dp),
+			verticalArrangement = Arrangement.spacedBy(3.dp),
+		) {
+			Text(chapter.timeLabel, color = Color(0xFFB79CED), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+			Text(text = chapter.name, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+		}
+		return
+	}
+
 	Column(
 		modifier = Modifier
 			.width(124.dp)

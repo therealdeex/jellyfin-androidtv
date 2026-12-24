@@ -203,14 +203,14 @@ class PauseOverlaySession(
 						startMs = ch.startPositionTicks / 10_000L,
 						name = ch.name?.takeIf { it.isNotBlank() } ?: "Chapter ${index + 1}",
 						timeLabel = formatChapterTime(ch.startPositionTicks / 10_000L),
-						imageUrl = api.imageApi.getItemImageUrl(
+						imageUrl = ch.imageTag?.let { api.imageApi.getItemImageUrl(
 							itemId = item.id,
 							imageType = ImageType.CHAPTER,
 							maxWidth = 240,
 							maxHeight = 135,
 							tag = ch.imageTag,
 							imageIndex = index,
-						),
+						) }
 					)
 				}
 

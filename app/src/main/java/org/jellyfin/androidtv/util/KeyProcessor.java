@@ -48,6 +48,7 @@ public class KeyProcessor {
     public static final int MENU_INSTANT_MIX = 11;
     public static final int MENU_CLEAR_QUEUE = 12;
     public static final int MENU_TOGGLE_SHUFFLE = 13;
+    public static final int MENU_REMOVE_FROM_RESUME = 14; // Fork
 
     private final Lazy<MediaManager> mediaManager = KoinJavaComponent.<MediaManager>inject(MediaManager.class);
     private final Lazy<NavigationRepository> navigationRepository = KoinJavaComponent.<NavigationRepository>inject(NavigationRepository.class);
@@ -234,6 +235,10 @@ public class KeyProcessor {
                     menu.getMenu().add(0, MENU_INSTANT_MIX, order++, R.string.lbl_instant_mix);
                 }
             } else {
+                // Fork: clear resume progress (e.g. on Continue Watching cards) without marking watched
+                if (userData != null && userData.getPlaybackPositionTicks() > 0) {
+                    menu.getMenu().add(0, MENU_REMOVE_FROM_RESUME, order++, activity.getString(R.string.fork_remove_from_resume));
+                }
                 if (userData != null && userData.getPlayed()) {
                     menu.getMenu().add(0, MENU_UNMARK_PLAYED, order++, activity.getString(R.string.lbl_mark_unplayed));
                 } else {
@@ -315,6 +320,9 @@ public class KeyProcessor {
                 case MENU_UNMARK_FAVORITE:
                     toggleFavorite(activity, item.getId(), false);
                     return true;
+                case MENU_REMOVE_FROM_RESUME: // Fork
+                    confirmRemoveFromResume(activity, item);
+                    return true;
                 case MENU_MARK_PLAYED:
                     togglePlayed(activity, item.getId(), true);
                     return true;
@@ -346,6 +354,23 @@ public class KeyProcessor {
             return false;
         }
     };
+
+    // Fork: confirm then clear resume progress via ItemMutationRepository
+    private void confirmRemoveFromResume(FragmentActivity activity, BaseItemDto item) {
+        new android.app.AlertDialog.Builder(activity)
+                .setMessage(activity.getString(R.string.fork_remove_from_resume_confirm, item.getName()))
+                .setNegativeButton(R.string.lbl_cancel, null)
+                .setPositiveButton(R.string.fork_remove_from_resume, (dialog, which) ->
+                        clearResumeProgress(activity, item.getId()))
+                .show();
+    }
+
+    private void clearResumeProgress(LifecycleOwner lifecycleOwner, UUID itemId) { // Fork
+        CoroutineUtils.runOnLifecycle(lifecycleOwner.getLifecycle(), (scope, continuation) ->
+                itemMutationRepository.getValue().clearResumeProgress(itemId, continuation)
+        );
+        customMessageRepository.getValue().pushMessage(CustomMessage.RefreshCurrentItem.INSTANCE);
+    }
 
     private void togglePlayed(LifecycleOwner lifecycleOwner, UUID itemId, boolean played) {
 
