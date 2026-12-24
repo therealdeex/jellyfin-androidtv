@@ -70,6 +70,7 @@ import timber.log.Timber
 
 sealed interface NavTab {
 	data object Home : NavTab
+	data object TonightPick : NavTab // Fork
 	data class Library(val id: UUID) : NavTab
 	data object Search : NavTab
 }
@@ -124,6 +125,10 @@ fun NavBar(active: NavTab?, modifier: Modifier = Modifier) {
 				) {
 					NavTabButton(stringResource(R.string.lbl_home), active == NavTab.Home, activeTab) {
 						navigationRepository.reset(Destinations.home, clearHistory = true)
+					}
+					// Fork: Tonight's Pick chooser
+					NavTabButton(stringResource(R.string.fork_tonights_pick_title), active == NavTab.TonightPick, activeTab) {
+						if (active != NavTab.TonightPick) navigationRepository.navigate(Destinations.tonightsPick(), replace = false)
 					}
 					libraries.forEach { library ->
 						NavTabButton(library.name.orEmpty(), active == NavTab.Library(library.id), activeTab) { openLibrary(library) }

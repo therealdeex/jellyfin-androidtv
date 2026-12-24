@@ -155,6 +155,9 @@ object Destinations {
 		putInt(VideoPlayerFragment.EXTRA_POSITION, position ?: 0)
 	}
 
+	// Fork: Tonight's Pick chooser
+	fun tonightsPick() = fragmentDestination<org.jellyfin.androidtv.fork.picks.TonightPickFragment>()
+
 	// Fork: post-movie "more like this" screen
 	fun movieEnd(item: UUID) = fragmentDestination<org.jellyfin.androidtv.fork.playback.MovieEndFragment> {
 		putString(org.jellyfin.androidtv.fork.playback.MovieEndFragment.ARGUMENT_ITEM_ID, item.toString())
