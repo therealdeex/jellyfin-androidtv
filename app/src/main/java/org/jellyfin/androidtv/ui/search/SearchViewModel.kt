@@ -42,6 +42,11 @@ class SearchViewModel(
 
 	private var previousQuery: String? = null
 
+	// Fork: expose in-flight state so the UI can show hints/no-results without flickering during debounce
+	private var searchToken = 0
+	private val _isSearching = MutableStateFlow(false)
+	val isSearching = _isSearching.asStateFlow()
+
 	private val _searchResultsFlow = MutableStateFlow<Collection<SearchResultGroup>>(emptyList())
 	val searchResultsFlow = _searchResultsFlow.asStateFlow()
 
@@ -54,22 +59,30 @@ class SearchViewModel(
 
 		searchJob?.cancel()
 
+		val token = ++searchToken // Fork
+
 		if (trimmed.isBlank()) {
+			_isSearching.value = false // Fork
 			_searchResultsFlow.value = emptyList()
 			return true
 		}
 
+		_isSearching.value = true // Fork
 		searchJob = viewModelScope.launch {
-			delay(debounce)
+			try {
+				delay(debounce)
 
-			_searchResultsFlow.value = groups.map { (stringRes, itemKinds) ->
-				async {
-					val result = searchRepository.search(trimmed, itemKinds)
-					val items = result.getOrNull().orEmpty()
+				_searchResultsFlow.value = groups.map { (stringRes, itemKinds) ->
+					async {
+						val result = searchRepository.search(trimmed, itemKinds)
+						val items = result.getOrNull().orEmpty()
 
-					SearchResultGroup(stringRes, items)
-				}
-			}.awaitAll()
+						SearchResultGroup(stringRes, items)
+					}
+				}.awaitAll()
+			} finally { // Fork: only the latest search clears the flag
+				if (token == searchToken) _isSearching.value = false
+			}
 		}
 
 		return true

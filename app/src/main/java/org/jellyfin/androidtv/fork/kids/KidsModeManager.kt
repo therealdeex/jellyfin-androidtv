@@ -42,6 +42,7 @@ class KidsModeManager(
 	val parentPinSet: StateFlow<Boolean> = _parentPinSet.asStateFlow()
 
 	private val _sessionUnlocked = MutableStateFlow(false)
+	val sessionUnlocked: StateFlow<Boolean> = _sessionUnlocked.asStateFlow()
 
 	private val _pendingUnlock = MutableStateFlow<UnlockRequest?>(null)
 	val pendingUnlock: StateFlow<UnlockRequest?> = _pendingUnlock.asStateFlow()
@@ -98,6 +99,13 @@ class KidsModeManager(
 		val uid = userRepository.currentUser.value?.id ?: return false
 		return requiresKidUnlock(isKid(uid), hasParentPin(), _sessionUnlocked.value)
 	}
+
+	fun canSwitchToWithoutPin(targetUserId: UUID): Boolean = !requiresProfileSwitchPin(
+		isCurrentUserKid.value,
+		hasParentPin(),
+		_sessionUnlocked.value,
+		isKid(targetUserId),
+	)
 
 	/**
 	 * Runs [action] right away when no PIN gate applies; otherwise asks for the parent PIN and runs it

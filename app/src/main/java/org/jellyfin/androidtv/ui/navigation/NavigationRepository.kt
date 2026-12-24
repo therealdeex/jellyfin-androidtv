@@ -92,7 +92,12 @@ class NavigationRepositoryImpl(
 
 	override fun reset(destination: Destination.Fragment?, clearHistory: Boolean) {
 		fragmentHistory.clear()
-		val actualDestination = destination ?: defaultDestination
+		// Fork: kid profiles land on the simplified KidHomeFragment whenever home is the target
+		val targetHome = (destination ?: defaultDestination)
+			.takeIf { it.fragment == org.jellyfin.androidtv.ui.home.HomeFragment::class }
+		val actualDestination = if (targetHome != null) {
+			org.jellyfin.androidtv.fork.kids.homeDestinationForUser(targetHome)
+		} else (destination ?: defaultDestination)
 		_currentAction.tryEmit(NavigationAction.NavigateFragment(actualDestination, true, false, clearHistory))
 		Timber.i("Navigating to $actualDestination (via reset, clearHistory=$clearHistory)")
 	}

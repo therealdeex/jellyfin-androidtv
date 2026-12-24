@@ -39,6 +39,8 @@ import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleOwnerKt; // Fork
 
 import org.jellyfin.androidtv.R;
+import org.jellyfin.androidtv.fork.playback.PauseOverlaySession; // Fork
+import org.jellyfin.androidtv.fork.preference.ForkPreferences; // Fork
 import org.jellyfin.androidtv.constant.CustomMessage;
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository;
 import org.jellyfin.androidtv.data.service.BackgroundService;
@@ -138,6 +140,8 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private final Lazy<NavigationRepository> navigationRepository = inject(NavigationRepository.class);
     private final Lazy<MediaSegmentRepository> mediaSegmentRepository = inject(MediaSegmentRepository.class); // Fork
     private NextEpisodeCardSession nextEpisodeSession; // Fork
+    private PauseOverlaySession pauseOverlaySession; // Fork
+    private final Lazy<ForkPreferences> forkPreferences = inject(ForkPreferences.class); // Fork
     private final Lazy<BackgroundService> backgroundService = inject(BackgroundService.class);
     private final Lazy<ImageHelper> imageHelper = inject(ImageHelper.class);
 
@@ -255,6 +259,30 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             if (nextEpisodeSession != null) nextEpisodeSession.dismiss();
             return kotlin.Unit.INSTANCE;
         });
+
+        // Fork: pause overlay with cast and chapters
+        pauseOverlaySession = new PauseOverlaySession(requireContext(), LifecycleOwnerKt.getLifecycleScope(getViewLifecycleOwner()), api.getValue());
+        pauseOverlaySession.setPlaybackControllerProvider(() -> playbackControllerContainer.getValue().getPlaybackController());
+        pauseOverlaySession.setControlsVisibleProvider(() -> mGuideVisible || mPopupPanelVisible);
+        pauseOverlaySession.setNextCardVisibleProvider(() -> nextEpisodeSession != null && nextEpisodeSession.getController().getVisible());
+        pauseOverlaySession.setUiEnabledProvider(() -> forkPreferences.getValue().get(ForkPreferences.Companion.getPauseOverlayEnabled()));
+        pauseOverlaySession.setOnUiChanged(ui -> {
+            if (binding != null) binding.pauseOverlay.render(ui);
+            if (ui.getVisible()) {
+                // Pause card replaces the player controls bar while paused
+                mIsVisible = false;
+                if (leanbackOverlayFragment != null) leanbackOverlayFragment.hideOverlay();
+            }
+            return kotlin.Unit.INSTANCE;
+        });
+        binding.pauseOverlay.setOnSelect(index -> {
+            if (pauseOverlaySession != null) pauseOverlaySession.select(index);
+            return kotlin.Unit.INSTANCE;
+        });
+        binding.pauseOverlay.setOnDismissBack(() -> {
+            if (pauseOverlaySession != null) pauseOverlaySession.dismiss();
+            return kotlin.Unit.INSTANCE;
+        });
     }
 
     // Fork: plays the card's next episode in place through the existing queue controller
@@ -268,6 +296,10 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     public void onDestroyView() {
         super.onDestroyView();
 
+        if (pauseOverlaySession != null) { // Fork
+            pauseOverlaySession.close();
+            pauseOverlaySession = null;
+        }
         if (nextEpisodeSession != null) { // Fork
             nextEpisodeSession.close();
             nextEpisodeSession = null;
@@ -434,6 +466,10 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         public void handleOnBackPressed() {
             if (nextEpisodeSession != null && nextEpisodeSession.getController().getVisible()) { // Fork
                 nextEpisodeSession.dismiss();
+                return;
+            }
+            if (pauseOverlaySession != null && pauseOverlaySession.getUi().getValue().getVisible()) { // Fork
+                pauseOverlaySession.dismiss();
                 return;
             }
             if (mPopupPanelVisible) {
@@ -1372,6 +1408,14 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         } else {
             navigationRepository.getValue().reset(Destinations.INSTANCE.getHome());
         }
+    }
+
+    // Fork: open the post-movie similar titles screen in place of the player fragment
+    public void showMovieEnd(@NonNull UUID id) {
+        if (navigating) return;
+        navigating = true;
+
+        navigationRepository.getValue().navigate(Destinations.INSTANCE.movieEnd(id), true);
     }
 
     public void showNextUp(@NonNull UUID id) {

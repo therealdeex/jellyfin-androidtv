@@ -30,6 +30,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.fork.integration.DesiredWatchNext // Fork
+import org.jellyfin.androidtv.fork.integration.ExistingWatchNext // Fork
+import org.jellyfin.androidtv.fork.integration.decodeDismissedIds // Fork
+import org.jellyfin.androidtv.fork.integration.encodeDismissedIds // Fork
+import org.jellyfin.androidtv.fork.integration.planWatchNextUpdate // Fork
+import org.jellyfin.androidtv.fork.kids.KidsModeManager // Fork
+import org.jellyfin.androidtv.fork.preference.ForkPreferences // Fork
 import org.jellyfin.androidtv.data.repository.ItemRepository
 import org.jellyfin.androidtv.data.repository.UserViewsRepository
 import org.jellyfin.androidtv.integration.provider.ImageProvider
@@ -117,6 +124,7 @@ class LeanbackChannelWorker(
 
 	private val api by inject<ApiClient>()
 	private val userPreferences by inject<UserPreferences>()
+	private val userRepository by inject<org.jellyfin.androidtv.auth.repository.UserRepository>() // Fork
 	private val userViewsRepository by inject<UserViewsRepository>()
 	private val imageHelper by inject<ImageHelper>()
 
@@ -128,6 +136,11 @@ class LeanbackChannelWorker(
 		!isAvailable(context) -> Result.success()
 		// Clear all integration data when disabled
 		!userPreferences[UserPreferences.tvProviderEnabled] -> {
+			clearChannels()
+			Result.success()
+		}
+		// Fork: keep kid profiles off the Android TV home rows unless explicitly enabled
+		isKidProfileWithoutWatchNext() -> {
 			clearChannels()
 			Result.success()
 		}
@@ -211,7 +224,7 @@ class LeanbackChannelWorker(
 					}
 				}
 			}
-			updateWatchNext(resumeItems + nextUpItems)
+			updateWatchNext(resumeItems + nextUpItems) // Fork: minimal-diff Watch Next update
 
 			// Success!
 			Result.success()
@@ -456,39 +469,65 @@ class LeanbackChannelWorker(
 	 * NextUpQuery().
 	 */
 	@SuppressLint("RestrictedApi")
-	private fun updateWatchNext(nextUpItems: List<BaseItemDto>) {
-		deletePrograms(nextUpItems)
-
-		// Get current watch next state
-		val currentWatchNextPrograms = getCurrentWatchNext()
-
-		// Create all programs in nextUpItems but not in watch next
-		val programsToAdd = nextUpItems
-			.filter { next -> currentWatchNextPrograms.none { it.internalProviderId == next.id.toString() } }
-		context.contentResolver.bulkInsert(
-			WatchNextPrograms.CONTENT_URI,
-			programsToAdd.map { item -> getBaseItemAsWatchNextProgram(item).toContentValues() }
-				.toTypedArray())
+	private fun isKidProfileWithoutWatchNext(): Boolean { // Fork
+		val kidsMode = org.koin.java.KoinJavaComponent.get<KidsModeManager>(KidsModeManager::class.java)
+		val forkPrefs = org.koin.java.KoinJavaComponent.get<ForkPreferences>(ForkPreferences::class.java)
+		return kidsMode.isCurrentUserKid.value && !forkPrefs[ForkPreferences.watchNextKids]
 	}
 
 	/**
-	 * Delete stale programs from the watch next row. Items that don't need to be touched are
-	 * kept as is, so they keep their ordering in the watch next row.
+	 * Fork: Watch Next tuning. Keeps rows that still belong (preserving order and engagement), updates
+	 * changed resume positions, and never re-adds items the user dismissed on the TV home screen.
 	 */
 	@SuppressLint("RestrictedApi")
-	private fun deletePrograms(nextUpItems: List<BaseItemDto>) {
-		// Retrieve current watch next row
-		val currentWatchNextPrograms = getCurrentWatchNext()
+	private fun updateWatchNext(items: List<BaseItemDto>) {
+		val current = getCurrentWatchNext()
+		val desired = items.distinctBy { it.id.toString() }.take(25).map { item ->
+			val posTicks = item.userData?.playbackPositionTicks ?: 0L
+			val posMs = if (posTicks > 0) (posTicks / 10_000L) else 0L
+			val durMs = item.runTimeTicks?.let { (it / 10_000L) } ?: 0L
+			DesiredWatchNext(item.id.toString(), posMs, durMs)
+		}
+		val desiredById = items.associateBy { it.id.toString() }
 
-		// Find all stale programs to delete
-		val deletedByUser = currentWatchNextPrograms.filter { !it.isBrowsable }
-		val noLongerInWatchNext =
-			currentWatchNextPrograms.filter { (nextUpItems).none { next -> it.internalProviderId == next.id.toString() } }
-		val continueWatching = currentWatchNextPrograms.filter { it.watchNextType == WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE }
+		val userId = userRepository.currentUser.value?.id?.toString() ?: "none"
+		val prefs = context.getSharedPreferences("fork_watch_next", Context.MODE_PRIVATE)
+		val previousDismissed = decodeDismissedIds(prefs.getString("dismissed_$userId", null))
 
-		// Delete the programs
-		(deletedByUser + noLongerInWatchNext + continueWatching)
-			.forEach { context.contentResolver.delete(TvContractCompat.buildWatchNextProgramUri(it.id), null, null) }
+		val plan = planWatchNextUpdate(
+			existing = current.map { p ->
+				ExistingWatchNext(
+					rowId = p.id,
+					providerId = p.internalProviderId,
+					isBrowsable = p.isBrowsable,
+					positionMs = p.lastPlaybackPositionMillis.toLong(),
+					durationMs = p.durationMillis.toLong(),
+				)
+			},
+			desired = desired,
+			dismissedIds = previousDismissed,
+		)
+
+		plan.deleteRowIds.forEach { rowId ->
+			context.contentResolver.delete(TvContractCompat.buildWatchNextProgramUri(rowId), null, null)
+		}
+
+		if (plan.toInsert.isNotEmpty()) {
+			val values = plan.toInsert.mapNotNull { desiredById[it.providerId] }.map { item ->
+				getBaseItemAsWatchNextProgram(item).toContentValues()
+			}.toTypedArray()
+			context.contentResolver.bulkInsert(WatchNextPrograms.CONTENT_URI, values)
+		}
+
+		plan.progressUpdates.forEach { (rowId, posAndDur) ->
+			val values = android.content.ContentValues().apply {
+				put("last_playback_position_millis", posAndDur.first.toInt())
+				put("duration_millis", posAndDur.second.toInt())
+			}
+			context.contentResolver.update(TvContractCompat.buildWatchNextProgramUri(rowId), values, null, null)
+		}
+
+		prefs.edit().putString("dismissed_$userId", encodeDismissedIds(plan.dismissedIds)).apply()
 	}
 
 	/**
