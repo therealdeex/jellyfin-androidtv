@@ -29,7 +29,7 @@ class DiscoveryItemRowAdapter(
 	private var job: Job? = null
 
 	override fun Retrieve() {
-		job?.cancel()
+		if (job?.isActive == true) return
 		job = scope.launch {
 			val items = loader() ?: return@launch
 			replaceAll(items.map { BaseItemDtoBaseRowItem(it) })

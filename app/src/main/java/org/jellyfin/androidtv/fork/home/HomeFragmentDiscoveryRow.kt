@@ -67,7 +67,7 @@ class HomeFragmentDiscoveryRow(
 		val rowsAdapter = rowsAdapter ?: return
 		syncRows()
 
-		if (preferences[ForkPreferences.favoritesRow] && favoritesLoaded) favoritesRowAdapter?.Retrieve()
+		if (preferences[ForkPreferences.favoritesRow]) getOrCreateFavoritesAdapter().Retrieve()
 		reloadSeeds()
 	}
 
