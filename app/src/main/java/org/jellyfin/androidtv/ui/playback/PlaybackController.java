@@ -49,6 +49,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList; // Fork
 import java.util.List;
 
 import kotlin.Lazy;
@@ -165,6 +166,14 @@ public class PlaybackController implements PlaybackControllerNotifiable {
     public void setItems(List<BaseItemDto> items) {
         mItems = items;
         mCurrentIndex = 0;
+    }
+
+    // Fork: append a next item to the queue without resetting the current index, so next() can play it
+    public void ensureNextItem(BaseItemDto item) {
+        if (hasNextItem()) return;
+        List<BaseItemDto> items = mItems == null ? new ArrayList<BaseItemDto>() : new ArrayList<>(mItems);
+        items.add(item);
+        mItems = items;
     }
 
     public float getPlaybackSpeed() {

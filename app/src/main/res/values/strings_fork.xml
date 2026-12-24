@@ -16,4 +16,7 @@
     <string name="fork_because_you_watched_row_description" translatable="false">Show unwatched movies and shows similar to what you recently watched</string>
     <string name="fork_favorites_row" translatable="false">Favorites row</string>
     <string name="fork_favorites_row_description" translatable="false">Show your favorite movies and shows on home</string>
+    <string name="fork_next_episode_play" translatable="false">Play next</string>
+    <string name="fork_next_episode_dismiss" translatable="false">Dismiss</string>
+    <string name="fork_episode_season_episode" translatable="false">S%1$d · E%2$d</string>
 </resources>
