@@ -1,6 +1,7 @@
 package org.jellyfin.androidtv.fork.playback
 
 import android.content.Context
+import android.view.KeyEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,13 +40,21 @@ class NextEpisodeCardSession(
 	val controller = NextEpisodeCardController()
 	var onUiChanged: ((NextEpisodeCardUi) -> Unit)? = null
 
+	/** Supplies the current playback controller for in-place next(), injected by the fragment. */
+	var playbackControllerProvider: (() -> PlaybackController?)? = null
+
+	/** True when the leanback player controls / guide / popup are covering the video. */
+	var controlsVisibleProvider: (() -> Boolean)? = null
+
 	private var job: Job? = null
 	private var currentItem: BaseItemDto? = null
 	private var nextItem: BaseItemDto? = null
 	private var thumbnailUrl: String? = null
+	private var cardConsumedDown = false
 
 	init {
 		controller.onChange = { emit() }
+		NextEpisodeCardKeyRouter.register(this) { event -> handleRemoteKey(event.keyCode, event.action, event.repeatCount) }
 	}
 
 	fun onItemStarted(item: BaseItemDto, isLiveTv: Boolean, queuedNext: BaseItemDto?) {
@@ -107,8 +116,38 @@ class NextEpisodeCardSession(
 		return true
 	}
 
+	/**
+	 * Handles remote keys before the focused view (SeekBar etc.) or back dispatcher consumes them.
+	 * Returns true only when the card consumed the key.
+	 */
+	fun handleRemoteKey(keyCode: Int, action: Int, repeatCount: Int = 0): Boolean {
+		if (action == KeyEvent.ACTION_UP) {
+			val consumed = cardConsumedDown
+			cardConsumedDown = false
+			return consumed
+		}
+		if (action != KeyEvent.ACTION_DOWN) return false
+		if (controlsVisibleProvider?.invoke() == true || !controller.visible) return false
+
+		if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+			// Never let a held OK repeat play next multiple times or leak to the player
+			cardConsumedDown = true
+			if (repeatCount > 0) return true
+		}
+
+		return when (controller.onKey(keyCode, action)) {
+			NextEpisodeKeyResult.PlayNext -> playNext(playbackControllerProvider?.invoke())
+			NextEpisodeKeyResult.Consumed -> true
+			NextEpisodeKeyResult.Ignored -> {
+				cardConsumedDown = false
+				false
+			}
+		}.also { handled -> if (handled) cardConsumedDown = true }
+	}
+
 	fun close() {
 		job?.cancel()
+		NextEpisodeCardKeyRouter.clear(this)
 		onUiChanged = null
 	}
 

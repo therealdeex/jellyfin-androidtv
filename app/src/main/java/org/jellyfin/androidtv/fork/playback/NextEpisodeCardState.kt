@@ -187,3 +187,30 @@ class NextEpisodeCardController {
 		onChange?.invoke()
 	}
 }
+
+/**
+ * Routes activity-level key events (from `MainActivity.dispatchKeyEvent`) to the active next-episode
+ * session. Needed because `PlaybackSupportFragment`'s key intercept listener is only wired to its
+ * `VerticalGridView` and misses keys when focus is on the player `SeekBar` or video surface.
+ */
+object NextEpisodeCardKeyRouter {
+	@Volatile
+	private var owner: Any? = null
+
+	@Volatile
+	private var handler: ((android.view.KeyEvent) -> Boolean)? = null
+
+	fun register(owner: Any, handler: (android.view.KeyEvent) -> Boolean) {
+		this.owner = owner
+		this.handler = handler
+	}
+
+	fun clear(owner: Any) {
+		if (this.owner === owner) {
+			this.owner = null
+			this.handler = null
+		}
+	}
+
+	fun dispatch(event: android.view.KeyEvent): Boolean = handler?.invoke(event) ?: false
+}

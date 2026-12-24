@@ -2,6 +2,7 @@ package org.jellyfin.androidtv.fork.playback
 
 import android.content.Context
 import android.util.AttributeSet
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -48,6 +49,7 @@ class NextEpisodeCardView @JvmOverloads constructor(
 
 	var onPlayNext: (() -> Unit)? = null
 	var onDismiss: (() -> Unit)? = null
+	var onDismissBack: (() -> Unit)? = null
 
 	fun render(ui: NextEpisodeCardUi) {
 		_ui.value = ui
@@ -56,6 +58,10 @@ class NextEpisodeCardView @JvmOverloads constructor(
 	@Composable
 	override fun Content() {
 		val ui by _ui.collectAsState()
+		// Handles remote Back delivered via OnBackPressedDispatcher / OnBackInvoked, which skips dispatchKeyEvent
+		BackHandler(enabled = ui.visible) {
+			onDismissBack?.invoke() ?: onDismiss?.invoke()
+		}
 		NextEpisodeCardContent(
 			ui = ui,
 			onPlayNext = { onPlayNext?.invoke() },

@@ -43,7 +43,6 @@ import org.jellyfin.androidtv.constant.CustomMessage;
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository;
 import org.jellyfin.androidtv.data.service.BackgroundService;
 import org.jellyfin.androidtv.fork.playback.NextEpisodeCardSession; // Fork
-import org.jellyfin.androidtv.fork.playback.NextEpisodeKeyResult; // Fork
 import org.jellyfin.androidtv.ui.playback.segment.MediaSegmentRepository; // Fork
 import org.jellyfin.androidtv.databinding.OverlayTvGuideBinding;
 import org.jellyfin.androidtv.databinding.VlcPlayerInterfaceBinding;
@@ -237,6 +236,9 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
                 api.getValue(),
                 mediaSegmentRepository.getValue()
         );
+        // Fork: keys routed from MainActivity.dispatchKeyEvent
+        nextEpisodeSession.setPlaybackControllerProvider(() -> playbackControllerContainer.getValue().getPlaybackController());
+        nextEpisodeSession.setControlsVisibleProvider(() -> mIsVisible || mGuideVisible || mPopupPanelVisible);
         nextEpisodeSession.setOnUiChanged(ui -> {
             if (binding != null) binding.nextEpisodeCard.render(ui);
             return kotlin.Unit.INSTANCE;
@@ -246,6 +248,10 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             return kotlin.Unit.INSTANCE;
         });
         binding.nextEpisodeCard.setOnDismiss(() -> {
+            if (nextEpisodeSession != null) nextEpisodeSession.dismiss();
+            return kotlin.Unit.INSTANCE;
+        });
+        binding.nextEpisodeCard.setOnDismissBack(() -> {
             if (nextEpisodeSession != null) nextEpisodeSession.dismiss();
             return kotlin.Unit.INSTANCE;
         });
@@ -539,21 +545,6 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
                     }
                 }
 
-                // Fork: next-episode card keys when player controls are hidden
-                if (nextEpisodeSession != null && !mIsVisible && !mGuideVisible && !mPopupPanelVisible) {
-                    nextEpisodeSession.onPosition(
-                            playbackControllerContainer.getValue().getPlaybackController().getCurrentPosition(),
-                            playbackControllerContainer.getValue().getPlaybackController().getDuration(),
-                            true
-                    );
-                    NextEpisodeKeyResult cardResult = nextEpisodeSession.handleKey(keyCode, event.getAction());
-                    if (cardResult instanceof NextEpisodeKeyResult.PlayNext) {
-                        playNextFromNextEpisodeCard();
-                        return true;
-                    } else if (cardResult instanceof NextEpisodeKeyResult.Consumed) {
-                        return true;
-                    }
-                }
 
                 if (keyCode == KeyEvent.KEYCODE_MEDIA_STOP) {
                     closePlayer();
