@@ -64,6 +64,10 @@ class ServerAddFragment : Fragment() {
 			binding.address.isEnabled = false
 			submitAddress()
 		} else {
+			// Fork: prefill the personal server address
+			if (binding.address.text.isNullOrBlank()) {
+				binding.address.setText(org.jellyfin.androidtv.fork.startup.ForkServerConfig.DEFAULT_SERVER_ADDRESS)
+			}
 			binding.address.requestFocus()
 		}
 

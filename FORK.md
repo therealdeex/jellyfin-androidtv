@@ -24,6 +24,9 @@
   version code.
 - The server-side display preference client ids (`jellyfin-androidtv`, `emby`) are unchanged on purpose, so
   library sort and filter settings and home sections stay shared with the official clients.
+- Personal default server: `ForkServerConfig.DEFAULT_SERVER_ADDRESS` (`fork/startup/ForkServerConfig.kt`, currently
+  `http://192.168.8.40:8096`). On first launch with no stored servers the app connects to it automatically and opens its
+  user picker (falling back to server selection if unreachable). Manual "enter server address" is also prefilled with it.
 
 ### Release signing
 
@@ -76,6 +79,7 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 | `di/AppModule.kt` | Image memory cache of 15% instead of 25% |
 | `di/KoinInitializer.kt`, `di/PreferenceModule.kt`, `preference/PreferencesRepository.kt` | `forkModule`, and loading `ForkPreferences` with the other preferences |
 | `ui/browsing/MainActivity.kt` | Draws the stage behind all screens; a trailer that covers the screen gets the keys and back first; `dispatchKeyEvent` routes next-episode card keys before player overlay consumes them |
+| `ui/startup/StartupActivity.kt`, `ui/startup/fragment/ServerAddFragment.kt` | Auto-connect to the personal default server on first launch and prefill manual server address |
 | `ui/browsing/EnhancedBrowseFragment.java`, `BrowseRecordingsFragment.java`, `BrowseViewFragment.java`, `BrowseFolderFragment.kt`, `layout/enhanced_detail_browse.xml` | Navigation bar, and the stage instead of their own title, info and background |
 | `ui/browsing/BrowseGridFragment.java` | Movies, shows and collections get the poster wall with the stage next to it (`layout/fork_grid_browse.xml`) |
 | `ui/itemdetail/FullDetailsFragment.java`, `FullDetailsFragmentHelper.kt`, `ui/DetailRowView.kt`, `ui/presentation/MyDetailsOverviewRowPresenter.kt` | Details on the stage (`layout/fork_row_details.xml`), trailers play in the app, up to 7 visible buttons |

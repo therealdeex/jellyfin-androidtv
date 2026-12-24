@@ -30,7 +30,10 @@ import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.auth.repository.SessionRepository
 import org.jellyfin.androidtv.auth.repository.SessionRepositoryState
 import org.jellyfin.androidtv.auth.repository.UserRepository
+import org.jellyfin.androidtv.auth.model.ConnectedState // Fork
+import org.jellyfin.androidtv.auth.model.UnableToConnectState // Fork
 import org.jellyfin.androidtv.data.eventhandling.SocketHandler
+import org.jellyfin.androidtv.fork.startup.ForkServerConfig // Fork
 import org.jellyfin.androidtv.databinding.ActivityStartupBinding
 import org.jellyfin.androidtv.integration.LeanbackChannelWorker
 import org.jellyfin.androidtv.ui.background.AppBackground
@@ -130,9 +133,25 @@ class StartupActivity : FragmentActivity() {
 
 				val server = startupViewModel.getLastServer()
 				if (server != null) showServer(server.id)
-				else showServerSelection()
+				else {
+					// Fork: auto-connect to the personal server on first launch instead of asking for its address
+					showSplash()
+					val defaultServerId = connectToDefaultServer()
+					if (defaultServerId != null) showServer(defaultServerId)
+					else showServerSelection()
+				}
 			}
 		}.launchIn(lifecycleScope)
+
+	// Fork: null when the personal server cannot be reached so startup falls back to server selection
+	private suspend fun connectToDefaultServer(): UUID? = try {
+		startupViewModel.addServer(ForkServerConfig.DEFAULT_SERVER_ADDRESS)
+			.first { it is ConnectedState || it is UnableToConnectState }
+			.let { state -> (state as? ConnectedState)?.id }
+	} catch (err: Exception) {
+		Timber.w(err, "Could not connect to default server ${ForkServerConfig.DEFAULT_SERVER_ADDRESS}")
+		null
+	}
 
 	private suspend fun openNextActivity() {
 		val itemId = when {
