@@ -3,6 +3,7 @@ package org.jellyfin.androidtv.ui.settings.compat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import org.jellyfin.androidtv.fork.settings.KidUnlockPrompt // Fork
 import org.jellyfin.androidtv.ui.navigation.ProvideRouter
 import org.jellyfin.androidtv.ui.settings.Routes
 import org.jellyfin.androidtv.ui.settings.composable.SettingsDialog
@@ -23,4 +24,5 @@ fun MainActivitySettings() {
 			SettingsRouterContent()
 		}
 	}
+	KidUnlockPrompt() // Fork: parent PIN prompt for kid profiles (also above home screen)
 }

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
+import org.jellyfin.androidtv.fork.preference.PerUserPreferences // Fork
 import org.jellyfin.androidtv.integration.dream.model.DreamContent
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.util.apiclient.getUrl
@@ -47,7 +48,7 @@ class DreamViewModel(
 	private val imageLoader: ImageLoader,
 	private val context: Context,
 	playbackManager: PlaybackManager,
-	private val userPreferences: UserPreferences,
+	private val perUserPreferences: PerUserPreferences, // Fork
 ) : ViewModel() {
 	@OptIn(ExperimentalCoroutinesApi::class)
 	private val _mediaContent = playbackManager.queue.entry
@@ -65,8 +66,9 @@ class DreamViewModel(
 		emit(null)
 		delay(2.seconds)
 
-		val requireParentalRating = userPreferences[UserPreferences.screensaverAgeRatingRequired]
-		val maxParentalRating = userPreferences[UserPreferences.screensaverAgeRatingMax]
+		// Fork: per-profile screensaver age limit
+		val requireParentalRating = perUserPreferences[UserPreferences.screensaverAgeRatingRequired]
+		val maxParentalRating = perUserPreferences[UserPreferences.screensaverAgeRatingMax]
 		emitAll(
 			getRandomLibraryShowcaseItems(
 				requireParentalRating = requireParentalRating,

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.fork.preference.PerUserPreferences // Fork
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.base.form.Checkbox
@@ -21,7 +22,7 @@ import org.koin.compose.koinInject
 @Composable
 fun SettingsScreensaverScreen() {
 	val router = LocalRouter.current
-	val userPreferences = koinInject<UserPreferences>()
+	val perUserPreferences = koinInject<PerUserPreferences>() // Fork
 
 	SettingsColumn {
 		item {
@@ -32,7 +33,7 @@ fun SettingsScreensaverScreen() {
 		}
 
 		item {
-			var screensaverInAppEnabled by rememberPreference(userPreferences, UserPreferences.screensaverInAppEnabled)
+			var screensaverInAppEnabled by rememberPreference(perUserPreferences, UserPreferences.screensaverInAppEnabled) // Fork
 
 			ListButton(
 				headingContent = { Text(stringResource(R.string.pref_screensaver_inapp_enabled)) },
@@ -44,7 +45,7 @@ fun SettingsScreensaverScreen() {
 		}
 
 		item {
-			var screensaverInAppTimeout by rememberPreference(userPreferences, UserPreferences.screensaverInAppTimeout)
+			var screensaverInAppTimeout by rememberPreference(perUserPreferences, UserPreferences.screensaverInAppTimeout) // Fork
 			val caption = getScreensaverTimeoutOptions()
 				.firstOrNull { (duration) -> duration.inWholeMilliseconds == screensaverInAppTimeout }
 				?.second.orEmpty()
@@ -58,7 +59,7 @@ fun SettingsScreensaverScreen() {
 		}
 
 		item {
-			var screensaverAgeRatingRequired by rememberPreference(userPreferences, UserPreferences.screensaverAgeRatingRequired)
+			var screensaverAgeRatingRequired by rememberPreference(perUserPreferences, UserPreferences.screensaverAgeRatingRequired) // Fork
 
 			ListButton(
 				headingContent = { Text(stringResource(R.string.pref_screensaver_ageratingrequired_title)) },
@@ -70,7 +71,7 @@ fun SettingsScreensaverScreen() {
 		}
 
 		item {
-			var screensaverAgeRatingMax by rememberPreference(userPreferences, UserPreferences.screensaverAgeRatingMax)
+			var screensaverAgeRatingMax by rememberPreference(perUserPreferences, UserPreferences.screensaverAgeRatingMax) // Fork
 			val caption = getScreensaverAgeRatingOptions()
 				.firstOrNull { (ageRating) -> ageRating == screensaverAgeRatingMax }
 				?.second.orEmpty()

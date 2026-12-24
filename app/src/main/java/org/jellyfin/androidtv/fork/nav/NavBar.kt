@@ -37,6 +37,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -44,6 +45,7 @@ import kotlinx.coroutines.launch
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.auth.repository.SessionRepository
 import org.jellyfin.androidtv.auth.repository.UserRepository
+import org.jellyfin.androidtv.fork.kids.KidsModeManager
 import org.jellyfin.androidtv.integration.LeanbackChannelWorker
 import org.jellyfin.androidtv.ui.NowPlayingComposable
 import org.jellyfin.androidtv.ui.base.Icon
@@ -70,7 +72,6 @@ import org.jellyfin.sdk.model.api.BaseItemDto
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinActivityViewModel
 import timber.log.Timber
-import java.util.UUID
 
 sealed interface NavTab {
 	data object Home : NavTab
@@ -174,6 +175,7 @@ private fun UserButton() {
 	val userRepository = koinInject<UserRepository>()
 	val mediaManager = koinInject<MediaManager>()
 	val sessionRepository = koinInject<SessionRepository>()
+	val kidsMode = koinInject<KidsModeManager>()
 	val activity = LocalActivity.current
 	val appContext = LocalContext.current.applicationContext
 
@@ -184,17 +186,19 @@ private fun UserButton() {
 
 	IconButton(
 		onClick = {
-			mediaManager.clearAudioQueue()
-			// Sign out (not just destroy) so the shared API client stops acting as this user, and don't leave this
-			// user's items on the Android TV home screen
-			sessionRepository.signOut()
-			ProcessLifecycleOwner.get().lifecycleScope.launch(Dispatchers.IO) {
-				runCatching { LeanbackChannelWorker.clearPrograms(appContext) }
-					.onFailure { Timber.w(it, "Unable to clear launcher programs") }
-			}
+			kidsMode.withUnlockOrRequest {
+				mediaManager.clearAudioQueue()
+				// Sign out (not just destroy) so the shared API client stops acting as this user, and don't leave this
+				// user's items on the Android TV home screen
+				sessionRepository.signOut()
+				ProcessLifecycleOwner.get().lifecycleScope.launch(Dispatchers.IO) {
+					runCatching { LeanbackChannelWorker.clearPrograms(appContext) }
+						.onFailure { Timber.w(it, "Unable to clear launcher programs") }
+				}
 
-			activity?.startActivity(ActivityDestinations.startup(activity))
-			activity?.finishAfterTransition()
+				activity?.startActivity(ActivityDestinations.startup(activity))
+				activity?.finishAfterTransition()
+			}
 		},
 		contentPadding = if (imageState is AsyncImagePainter.State.Success) PaddingValues(3.dp) else IconButtonDefaults.ContentPadding,
 	) {

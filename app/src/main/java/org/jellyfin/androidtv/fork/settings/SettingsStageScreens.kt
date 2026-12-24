@@ -75,6 +75,16 @@ fun LazyListScope.stageSettings() {
 			modifier = Modifier.focusKey("fork_favorites_row")
 		)
 	}
+
+	item {
+		val router = LocalRouter.current
+		ListButton(
+			headingContent = { Text(stringResource(R.string.fork_kids_mode)) },
+			captionContent = { Text(stringResource(R.string.fork_kids_mode_description)) },
+			onClick = { router.push(KIDS_MODE_ROUTE) },
+			modifier = Modifier.focusKey(KIDS_MODE_ROUTE),
+		)
+	}
 }
 
 @Composable
