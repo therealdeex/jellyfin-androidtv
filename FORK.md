@@ -66,7 +66,7 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 | `integration/LeanbackChannelWorker.kt` | `clearPrograms()` helper; publishing and clearing share a lock, and a run skips publishing when the user changed while it fetched |
 | `ui/shared/toolbar/MainToolbar.kt` | Switch user calls `signOut()` and clears launcher programs. Not used since the navigation bar (`fork/nav/NavBar.kt`), which does the same |
 | `ui/browsing/SuggestedMoviesFragment.kt` | "Because you watched" only uses movies that were played |
-| `ui/home/HomeRowsFragment.kt` | Adds the spotlight row (`fork/home/`) first, and the discovery rows after Next Up, or after Continue watching without Next Up, otherwise last, and refreshes them on resume. Shows the selected item on the stage, wide cards for Continue watching and Next up, no library tiles (they are in the navigation bar) |
+| `ui/home/HomeRowsFragment.kt` | Adds the spotlight row (`fork/home/`) first, and the discovery rows after Next Up, or after Continue watching without Next Up, otherwise last, and refreshes them on resume. Shows the selected item on the stage, wide cards for Continue watching and Next up, no library tiles (they are in the navigation bar). `UserDataChanged` refreshes only affected cards in place and updates the discovery rows without rebuilding other rows |
 | `ui/home/HomeFragment.kt`, `ui/search/SearchFragment.kt` | Navigation bar instead of the toolbar |
 | `data/service/BackgroundService.kt` | Requests backdrops at screen width instead of full size, and only keeps the visible one decoded |
 | `di/AppModule.kt` | Image memory cache of 15% instead of 25% |
@@ -76,7 +76,10 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 | `ui/browsing/BrowseGridFragment.java` | Movies, shows and collections get the poster wall with the stage next to it (`layout/fork_grid_browse.xml`) |
 | `ui/itemdetail/FullDetailsFragment.java`, `FullDetailsFragmentHelper.kt`, `ui/DetailRowView.kt`, `ui/presentation/MyDetailsOverviewRowPresenter.kt` | Details on the stage (`layout/fork_row_details.xml`), trailers play in the app, up to 7 visible buttons |
 | `ui/presentation/CardPresenter.kt`, `GridButtonPresenter.kt`, `ui/TextUnderButton.kt`, `ui/base/colorScheme.kt` | Look of cards and buttons; no title below cards when the stage shows it |
-| `ui/settings/routes.kt`, `ui/settings/screen/customization/SettingsCustomizationScreen.kt` | The fork's settings (`fork/settings/`) |
+| `ui/settings/routes.kt`, `ui/settings/screen/customization/SettingsCustomizationScreen.kt` | The fork's settings (`fork/settings/`): trailer preview, library preview pane, discovery row toggles, Profiles & kids |
+| `ui/playback/PlaybackController.java`, `ui/playback/CustomPlaybackOverlayFragment.java`, `layout/vlc_player_interface.xml` | Next-episode card at credits / last 30s (`fork/playback/`): `ensureNextItem` queue helper, card view, keys and position hooks |
+| `ui/settings/compat/SettingsViewModel.kt`, `ui/settings/compat/MainActivitySettings.kt` | Opening settings from a kid profile asks for the parent PIN; hosts the PIN prompt dialog (`KidUnlockPrompt`) |
+| `ui/InteractionTrackerViewModel.kt`, `integration/dream/DreamViewModel.kt`, `di/AppModule.kt`, `ui/settings/screen/screensaver/SettingsScreensaver*.kt` | Screensaver enabled/timeout and age limit read and saved per user via `PerUserPreferences`, falling back to device values until set |
 | `layout/{clock_user_bug,fragment_full_details,text_under_button,view_row_details}.xml`, `values/{colors,dimens,styles,theme_jellyfin}.xml` | Matching look |
 
 ## The stage
@@ -128,6 +131,44 @@ git push --force-with-lease origin master release/v<old>
 git push --force-with-lease github master release/v<old>
 ```
 
+## Home discovery, next-episode card, and profiles & kids
+
+Discovery rows (Customization -> *Because you watched rows* / *Favorites row*):
+- Row toggles are in `ForkPreferences` (server display prefs `"deexfin"`). Turning one off or back on is applied as soon as home resumes.
+- "Because you watched" fetches 50 similar items and keeps the first 20 with `played != true` and `unplayedItemCount != 0`
+  (`unwatchedSimilarItems()`), because on Jellyfin 10.11 series often have `played` unset.
+- Rows are `DiscoveryItemRowAdapter` instances with a chunk size of 0 (leanback paging never mixes in upstream queries) and
+  never remove themselves from the parent adapter: `HomeFragmentDiscoveryRow` owns placement via `syncRows()` so Favorites
+  can come back when its first item arrives. A `UserDataChanged` message for the current user refreshes matching cards in
+  place, removes newly watched items from "Because you watched", and requeries only Favorites on favorite/unfavorite changes.
+
+Next-episode card (`fork/playback/`, on the legacy player):
+- Shows on episodes only (never movies or Live TV) when position passes the outro segment start, or in the last 30 seconds
+  when the episode has no outro segment. Outros set to auto-skip are left to the existing Skip Credits action, which already
+  jumps to the end-of-file Next Up flow.
+- Controls overlay hidden: first direction key highlights *Play next*, Left/Right move between *Play next* and *Dismiss*, OK
+  activates a highlighted button (OK with nothing highlighted still pauses), Back dismisses the card for this episode, Up/Down
+  on a focused card releases the highlight. Dismissal lasts until the episode changes; controls opening hides the card.
+- *Play next* runs `PlaybackController.next()` in place (adding the fetched next episode with `ensureNextItem` if the queue
+  didn't already have one), so the player fragment is never replaced. Next episode comes from the queue first, then
+  `TvShowsApi.getEpisodes(startItemId = current.id)` picking the first item that isn't the current one.
+- When the end-of-file Next Up behavior is disabled upstream (`NextUpBehavior.DISABLED`) the card still offers manual play-next,
+  and if playback reaches the end `itemComplete()` keeps its upstream behavior.
+
+Per-user settings and kids mode (`fork/preference/PerUserPreferences.kt`, `fork/kids/`, `fork/settings/KidPinScreens.kt`):
+- `PerUserPreferences` is a `SharedPreferenceStore` over `UserScopedSharedPreferences`, which stores each user's values in
+  `fork_user_prefs_<userId>` and falls back to device-wide default prefs for keys that user hasn't set yet. Writes never touch
+  the fallback. It is wired for screensaver settings (enabled, timeout, age limit required/max); other `UserPreferences`
+  settings are still device-wide. Local files `fork_kids_mode` and `fork_user_prefs_*` are not in the backup `<include>`
+  allowlists, so they never leave the device.
+- Kid flags are local per Jellyfin `userId` on this device (`KidsModeManager.kidUserIds`). A user can only be marked as a kid
+  when a parent PIN is set (marking without one opens the PIN setup screen).
+- The parent PIN is 4-8 digits, stored only as a salted SHA-256 hash. Leaving a kid profile via the navigation bar's user
+  button or opening settings (`SettingsViewModel.show()`) calls `KidsModeManager.withUnlockOrRequest`, which runs immediately
+  for non-kids and otherwise opens `KidUnlockPrompt` (an on-screen keypad, no IME needed on TV remotes). Entering the PIN unlocks
+  until the app goes to the background or the signed-in user changes.
+- Kids cannot reach settings at all without the PIN, which also protects `always_authenticate` and authentication settings.
+
 ## Known gaps
 
 - The grid next to the preview always scrolls vertically and ignores the grid direction setting. The poster size
@@ -138,6 +179,8 @@ git push --force-with-lease github master release/v<old>
 - Switching user while music plays may lose the final playback report, because the client is cleared right after
   the audio queue is.
 - The TV search provider can still return a result it started fetching before sign-out.
+- Kid flags and the parent PIN are local to each device (a kid profile on another Fire TV has to be marked there too), and a
+  forgotten PIN can only be cleared by clearing the app's data. Server parental controls remain the security boundary.
 
 ## Roadmap
 
@@ -147,21 +190,22 @@ Foundation that lands with its first feature, not ahead of it:
 - A session-scoped item query repository, cancelled when you leave the screen or switch user, using the light field
   sets. It replaces the process-scoped `ItemRowAdapter` loading (`ItemRowAdapterHelper.kt`) for new screens.
 - Compose TV row and grid primitives with focus restore, built on `ui/base` and `:design`.
-- A per-user local preference store. `UserPreferences` is device-wide today, so every profile shares the
-  screensaver age limit, playback and auth settings.
+- Per-user local preference store: `PerUserPreferences` now exists and stores the screensaver settings per profile.
+  Playback and auth settings are still device-wide.
 
 Features:
 - **Discovery and home:** Done: home rows for "Because you watched" (the two most recently watched movies or
   series, using similar items) and Favorites. Not used: `MoviesApi.getMovieRecommendations`, which on Jellyfin
   10.11 returns every movie in name order for each category. Favorites shows right away and the "Because you
   watched" rows are inserted above it once loaded, so the rest of home doesn't wait for them. Their titles are
-  re-checked whenever home resumes. Next: let users turn the rows off, hide already watched titles from similar
-  items, show the Favorites row again when the first favorite is added while home is open, update rows in place
-  on `UserDataChanged` instead of reloading them all, and improve search with search hints and an empty-state
+  re-checked whenever home resumes. Done: toggles for both discovery rows in Customization, watched titles hidden
+  from similar items, Favorites coming back when the first favorite is added while home is open, and rows updated
+  in place on `UserDataChanged` instead of reloading them all. Next: improve search with search hints and an empty-state
   (recent/suggested) view.
-- **Profiles and kids mode:** Fast profile switching. A kid flag per user. Parent re-auth or a PIN to leave a kid
-  profile or open settings; today any signed-in user can turn off "always authenticate". Per-profile screensaver
-  and launcher content, and a simplified kid home.
+- **Profiles and kids mode:** Done (foundation): local kid flag per user, parent PIN (4-8 digits) required to leave a
+  kid profile or open settings (kids can no longer turn off `always_authenticate`), per-profile screensaver settings.
+  Next: fast profile switching, playback/auth settings in `PerUserPreferences` too, per-profile launcher content, and a
+  simplified kid home.
 - **Filtering and browse:** A Compose library grid with a filter sheet filled from `FilterApi.getQueryFilters`
   (genre, year, rating, unwatched, 4K/HD, subtitles), a sort direction and an A–Z rail, saved per library.
 - **New home:** Done: the stage, a navigation bar with every library, and a row with the six newest unwatched movies
@@ -170,9 +214,9 @@ Features:
 - **Details:** Done: details on the stage. Possible later: a Compose details screen for movies, series and episodes, opened only from the typed call sites in
   `ItemLauncher.java` (`itemDetails(UUID)` also serves people and albums). My List is Favorites, not a playlist:
   adding a series to a playlist adds its episodes.
-- **Playback flow:** A next episode card when the credits (outro segment) start, or in the last 30 seconds without
-  one; today Next Up only shows after the file ends (`PlaybackController.java`). Similar titles after a movie.
-  Build on the legacy player: the new one is off by default, has no Next Up and always skips intros.
+- **Playback flow:** Done: next-episode card on the legacy player when credits start (or the last 30 seconds without an
+  outro segment), playing next in place. Next: similar titles after a movie, and optional countdown/auto-advance into
+  `NextUpFragment` once playback actually ends.
 - **Engagement polish:** Watch Next tuning. A pause
   screen with cast and chapter.
 

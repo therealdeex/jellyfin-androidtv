@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.jellyfin.androidtv.fork.preference.PerUserPreferences // Fork
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.ui.playback.PlaybackControllerContainer
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -19,7 +20,8 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class InteractionTrackerViewModel(
 	private val userPreferences: UserPreferences,
-	private val playbackControllerContainer: PlaybackControllerContainer
+	private val playbackControllerContainer: PlaybackControllerContainer,
+	private val perUserPreferences: PerUserPreferences, // Fork
 ) : ViewModel() {
 	// Screensaver
 
@@ -35,8 +37,9 @@ class InteractionTrackerViewModel(
 
 	// Preferences
 
-	private val inAppEnabled get() = userPreferences[UserPreferences.screensaverInAppEnabled]
-	private val timeout get() = userPreferences[UserPreferences.screensaverInAppTimeout].milliseconds
+	// Fork: screensaver settings are stored per profile on this device
+	private val inAppEnabled get() = perUserPreferences[UserPreferences.screensaverInAppEnabled]
+	private val timeout get() = perUserPreferences[UserPreferences.screensaverInAppTimeout].milliseconds
 	private val stillWatchingBehavior get() = userPreferences[UserPreferences.stillWatchingBehavior]
 
 	// State

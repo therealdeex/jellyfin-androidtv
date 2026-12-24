@@ -19,4 +19,23 @@
     <string name="fork_next_episode_play" translatable="false">Play next</string>
     <string name="fork_next_episode_dismiss" translatable="false">Dismiss</string>
     <string name="fork_episode_season_episode" translatable="false">S%1$d · E%2$d</string>
+    <string name="fork_kids_mode" translatable="false">Profiles &amp; kids</string>
+    <string name="fork_kids_mode_description" translatable="false">Parent PIN and kid profiles on this device</string>
+    <string name="fork_parent_pin" translatable="false">Parent PIN</string>
+    <string name="fork_pin_set_caption" translatable="false">Not set — set a PIN to enable kid profiles</string>
+    <string name="fork_pin_change_caption" translatable="false">Set — change PIN</string>
+    <string name="fork_kid_profiles_section" translatable="false">Kid profiles on this device</string>
+    <string name="fork_kid_profiles_hint" translatable="false">Marked profiles must enter the parent PIN to open settings or switch user. Screensaver settings are saved per profile on this device.</string>
+    <string name="fork_kids_need_pin" translatable="false">Set a parent PIN first</string>
+    <string name="fork_no_local_users" translatable="false">Sign in on this device to see profiles here</string>
+    <string name="fork_pin_enter_pin_title" translatable="false">Enter parent PIN</string>
+    <string name="fork_pin_enter_current" translatable="false">Enter current parent PIN</string>
+    <string name="fork_pin_enter_new" translatable="false">Enter new parent PIN (4–8 digits)</string>
+    <string name="fork_pin_confirm_new" translatable="false">Confirm new parent PIN</string>
+    <string name="fork_pin_wrong" translatable="false">Wrong PIN. Try again.</string>
+    <string name="fork_pin_mismatch" translatable="false">PINs do not match. Try again.</string>
+    <string name="fork_pin_invalid" translatable="false">Enter 4 to 8 digits.</string>
+    <string name="fork_pin_unlock" translatable="false">Unlock</string>
+    <string name="fork_pin_clear" translatable="false">Clear</string>
+    <string name="fork_pin_backspace" translatable="false">⌫</string>
 </resources>

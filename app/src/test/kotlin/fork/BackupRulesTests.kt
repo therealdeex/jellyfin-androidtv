@@ -10,5 +10,11 @@ class BackupRulesTests : FunSpec({
 		test("$name does not back up the authentication store") {
 			File("src/main/res/xml/$name").readText() shouldNotContain "authentication_store.json"
 		}
+
+		test("$name does not back up device-local PIN hashes or per-user preference files") {
+			val xml = File("src/main/res/xml/$name").readText()
+			xml shouldNotContain "fork_kids_mode"
+			xml shouldNotContain "fork_user_prefs_"
+		}
 	}
 })

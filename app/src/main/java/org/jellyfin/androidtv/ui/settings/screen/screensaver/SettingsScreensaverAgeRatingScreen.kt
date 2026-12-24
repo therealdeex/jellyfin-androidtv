@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.fork.preference.PerUserPreferences // Fork
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.base.form.RadioButton
@@ -21,8 +22,8 @@ import org.koin.compose.koinInject
 @Composable
 fun SettingsScreensaverAgeRatingScreen() {
 	val router = LocalRouter.current
-	val userPreferences = koinInject<UserPreferences>()
-	var screensaverAgeRatingMax by rememberPreference(userPreferences, UserPreferences.screensaverAgeRatingMax)
+	val perUserPreferences = koinInject<PerUserPreferences>() // Fork
+	var screensaverAgeRatingMax by rememberPreference(perUserPreferences, UserPreferences.screensaverAgeRatingMax) // Fork
 	val options = getScreensaverAgeRatingOptions()
 
 	SettingsColumn {
