@@ -7,6 +7,9 @@
 
     <style name="Widget.Jellyfin.Row.Header" parent="Widget.Leanback.Row.Header">
         <item name="android:textColor">?attr/headerTextColor</item>
+        <!-- Fork: smaller and bolder -->
+        <item name="android:textSize">17sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
     <style name="player_progress" parent="android:Widget.ProgressBar.Horizontal">

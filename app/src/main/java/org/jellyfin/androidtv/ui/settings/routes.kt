@@ -2,6 +2,8 @@ package org.jellyfin.androidtv.ui.settings
 
 import org.jellyfin.androidtv.preference.constant.BitstreamAudioFormat
 import org.jellyfin.androidtv.preference.constant.HdrFormat
+import org.jellyfin.androidtv.fork.settings.SettingsTrailerPreviewScreen
+import org.jellyfin.androidtv.fork.settings.TRAILER_PREVIEW_ROUTE
 import org.jellyfin.androidtv.ui.navigation.RouteComposable
 import org.jellyfin.androidtv.ui.settings.screen.SettingsDeveloperScreen
 import org.jellyfin.androidtv.ui.settings.screen.SettingsMainScreen
@@ -164,6 +166,7 @@ val routes = mapOf<String, RouteComposable>(
 	Routes.CUSTOMIZATION_BACKDROP to {
 		SettingsCustomizationBackdropScreen()
 	},
+	TRAILER_PREVIEW_ROUTE to { SettingsTrailerPreviewScreen() }, // Fork
 	Routes.CUSTOMIZATION_SCREENSAVER to {
 		SettingsScreensaverScreen()
 	},

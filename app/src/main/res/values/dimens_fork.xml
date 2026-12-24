@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork-only sizes, see StageMetrics.kt -->
+<resources>
+    <!-- The navigation bar and the stage above the rows -->
+    <dimen name="fork_stage_height">268dp</dimen>
+    <!-- From the top of the rows to the cards of the selected row, room for its header -->
+    <dimen name="fork_row_header_height">42dp</dimen>
+
+    <!-- The grid next to the stage -->
+    <dimen name="fork_grid_width">496dp</dimen>
+    <dimen name="fork_grid_start">45dp</dimen>
+    <dimen name="fork_grid_top">110dp</dimen>
+
+    <!-- Below the YouTube player, which must not be covered -->
+    <dimen name="fork_details_buttons_top">302dp</dimen>
+</resources>

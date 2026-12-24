@@ -6,6 +6,7 @@ import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
 import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
+import coil3.memory.MemoryCache
 import coil3.network.NetworkFetcher
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.serviceLoaderEnabled
@@ -76,6 +77,9 @@ import org.jellyfin.sdk.Jellyfin as JellyfinSdk
 
 val defaultDeviceInfo = named("defaultDeviceInfo")
 
+// Fork: see the image loader below
+private const val IMAGE_CACHE_FRACTION = 0.15
+
 val appModule = module {
 	// SDK
 	single(defaultDeviceInfo) { androidDevice(get()) }
@@ -125,6 +129,8 @@ val appModule = module {
 		ImageLoader.Builder(androidContext()).apply {
 			serviceLoaderEnabled(false)
 			logger(CoilTimberLogger(if (BuildConfig.DEBUG) Logger.Level.Warn else Logger.Level.Error))
+			// Fork: smaller than the default of 25%, that memory is better spent on the trailer
+			memoryCache { MemoryCache.Builder().maxSizePercent(androidContext(), IMAGE_CACHE_FRACTION).build() }
 
 			components {
 				add(get<NetworkFetcher.Factory>())

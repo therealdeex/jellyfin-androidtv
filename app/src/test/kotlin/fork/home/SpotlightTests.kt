@@ -6,36 +6,8 @@ import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.UserItemDataDto
 import java.util.UUID
-import kotlin.time.Duration.Companion.minutes
 
 class SpotlightTests : FunSpec({
-	val runtime = 112.minutes.inWholeMicroseconds * 10
-
-	test("spotlightDetails() lists year, rating, movie runtime and up to three genres") {
-		val movie = BaseItemDto(
-			id = UUID.randomUUID(),
-			type = BaseItemKind.MOVIE,
-			productionYear = 2010,
-			officialRating = "PG",
-			runTimeTicks = runtime,
-			genres = listOf("Science Fiction", "Adventure", "Comedy", "Drama"),
-		)
-
-		movie.spotlightDetails { "${it.inWholeMinutes}m" } shouldBe "2010 · PG · 112m · Science Fiction · Adventure · Comedy"
-	}
-
-	test("spotlightDetails() leaves out the runtime of series and missing values") {
-		val series = BaseItemDto(
-			id = UUID.randomUUID(),
-			type = BaseItemKind.SERIES,
-			officialRating = " ",
-			runTimeTicks = runtime,
-			genres = listOf("Comedy"),
-		)
-
-		series.spotlightDetails { "${it.inWholeMinutes}m" } shouldBe "Comedy"
-	}
-
 	test("spotlightItems() drops watched titles, as the server does not filter watched series") {
 		fun item(name: String, played: Boolean) = BaseItemDto(
 			id = UUID.randomUUID(),

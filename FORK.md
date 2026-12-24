@@ -64,10 +64,53 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 | `app/src/main/res/xml/backup_rules.xml`, `backup_content.xml` | Don't back up the auth store (it holds access tokens); preference file names follow the fork id |
 | `auth/repository/SessionRepository.kt` | New `signOut()`: destroy the session and clear the shared `ApiClient` credentials (switch user, rejected login). Plain `destroyCurrentSession()` keeps them because it also runs when the app goes to the background and external or background playback still needs them |
 | `integration/LeanbackChannelWorker.kt` | `clearPrograms()` helper; publishing and clearing share a lock, and a run skips publishing when the user changed while it fetched |
-| `ui/shared/toolbar/MainToolbar.kt` | Switch user calls `signOut()` and clears launcher programs |
+| `ui/shared/toolbar/MainToolbar.kt` | Switch user calls `signOut()` and clears launcher programs. Not used since the navigation bar (`fork/nav/NavBar.kt`), which does the same |
 | `ui/browsing/SuggestedMoviesFragment.kt` | "Because you watched" only uses movies that were played |
-| `ui/home/HomeRowsFragment.kt` | Adds the spotlight row (`fork/home/`) first, with its own row presenter (no focus zoom), and the discovery rows after Next Up, or after Continue watching without Next Up, otherwise last, and refreshes them on resume |
-| `data/service/BackgroundService.kt` | Requests backdrops at screen width instead of full size |
+| `ui/home/HomeRowsFragment.kt` | Adds the spotlight row (`fork/home/`) first, and the discovery rows after Next Up, or after Continue watching without Next Up, otherwise last, and refreshes them on resume. Shows the selected item on the stage, wide cards for Continue watching and Next up, no library tiles (they are in the navigation bar) |
+| `ui/home/HomeFragment.kt`, `ui/search/SearchFragment.kt` | Navigation bar instead of the toolbar |
+| `data/service/BackgroundService.kt` | Requests backdrops at screen width instead of full size, and only keeps the visible one decoded |
+| `di/AppModule.kt` | Image memory cache of 15% instead of 25% |
+| `di/KoinInitializer.kt`, `di/PreferenceModule.kt`, `preference/PreferencesRepository.kt` | `forkModule`, and loading `ForkPreferences` with the other preferences |
+| `ui/browsing/MainActivity.kt` | Draws the stage behind all screens; a trailer that covers the screen gets the keys and back first |
+| `ui/browsing/EnhancedBrowseFragment.java`, `BrowseRecordingsFragment.java`, `BrowseViewFragment.java`, `BrowseFolderFragment.kt`, `layout/enhanced_detail_browse.xml` | Navigation bar, and the stage instead of their own title, info and background |
+| `ui/browsing/BrowseGridFragment.java` | Movies, shows and collections get the poster wall with the stage next to it (`layout/fork_grid_browse.xml`) |
+| `ui/itemdetail/FullDetailsFragment.java`, `FullDetailsFragmentHelper.kt`, `ui/DetailRowView.kt`, `ui/presentation/MyDetailsOverviewRowPresenter.kt` | Details on the stage (`layout/fork_row_details.xml`), trailers play in the app, up to 7 visible buttons |
+| `ui/presentation/CardPresenter.kt`, `GridButtonPresenter.kt`, `ui/TextUnderButton.kt`, `ui/base/colorScheme.kt` | Look of cards and buttons; no title below cards when the stage shows it |
+| `ui/settings/routes.kt`, `ui/settings/screen/customization/SettingsCustomizationScreen.kt` | The fork's settings (`fork/settings/`) |
+| `layout/{clock_user_bug,fragment_full_details,text_under_button,view_row_details}.xml`, `values/{colors,dimens,styles,theme_jellyfin}.xml` | Matching look |
+
+## The stage
+
+`fork/stage/` draws the backdrop, details and trailer of the focused title, once for the whole app and behind all
+screens. So there is one full size image and at most one trailer player in memory, and a trailer goes on when its
+title is opened. A screen creates a `StageBinding` with a `StageLayout`, calls `show()` when the selection changes and
+leaves the space in `StageMetrics` / `values/dimens_fork.xml` free. Only two color gradients there: the API 36 Android
+TV emulator crashes drawing one with three stops.
+
+`fork_row_details.xml` and `fork_grid_browse.xml` are bound with the view binding of the upstream layout they replace,
+so they need all its views. `SharedLayoutTests` fails when upstream adds one.
+
+Trailers (`fork/trailer/`) start when a movie or series keeps the focus for 1.2 seconds:
+
+- Files on the server come first (Jellyfin local trailers, for example `<movie>-trailer.mp4` next to the movie, which
+  tools like Trailarr download). They start fast, have no ads and fill the backdrop.
+- Otherwise the official YouTube IFrame player in a WebView. Nothing may cover it, so it has its own 16:9 panel. Its
+  SurfaceView is ordered above the window: Fire TV's WebView plays video in one that ignores view scale and relies on
+  a hole punch the background covers. The origin and widget referrer are `https://<applicationId>/`. It is
+  transparent until the player is ready, because the page is a black box until then, and visible before it plays.
+- Up to four trailers of a title are tried for up to 30 seconds, with one retry for failures that can go away. One that
+  is refused is skipped for 10 minutes, not forever: YouTube limits devices that open many players with the same
+  error 150 it uses for videos that can't be embedded.
+- They stop on focus changes, dialogs, settings, the screensaver, playback and memory pressure. Android 14 and later
+  no longer report memory pressure to foreground apps, so there the free memory is checked before a WebView starts.
+  Previews are off on low RAM devices, and silent while the user's music plays.
+
+Settings are in Customization: *Trailer previews* (off, muted, with sound) and *Preview next to library grids*. They are
+stored per user on the server in the display preferences `"deexfin"`, never as new `HomeSectionType` values in the
+`usersettings` preferences the official clients share.
+
+Memory on the emulator (debug build, total PSS): about 240 to 290 MB before and 260 to 300 MB after the redesign. A
+YouTube trailer adds a WebView process of about 155 MB while it plays, a trailer file does not.
 
 ## Updating to a new upstream release
 
@@ -84,6 +127,9 @@ git push --force-with-lease github master release/v<old>
 
 ## Known gaps
 
+- The grid next to the preview always scrolls vertically and ignores the grid direction setting. The poster size
+  setting picks the number of columns.
+- YouTube previews were last checked on an emulator, not on a Fire TV, since the redesign.
 - When "always authenticate" is on or auto sign-in is off, the app destroys the session every time it goes to
   the background, but the launcher rows and the API client keep the last user. That needs a per-profile launcher
   policy, which belongs with kids mode.
@@ -116,33 +162,16 @@ Features:
   and launcher content, and a simplified kid home.
 - **Filtering and browse:** A Compose library grid with a filter sheet filled from `FilterApi.getQueryFilters`
   (genre, year, rating, unwatched, 4K/HD, subtitles), a sort direction and an A–Z rail, saved per library.
-- **New home:** Done: a spotlight row at the top of home (`fork/home/HomeFragmentSpotlightRow.kt`) with large
-  cards for the six newest unwatched movies and series that have a backdrop, and backdrops requested at screen
-  width. On Jellyfin 10.11 `isPlayed` does not filter series, so the row drops watched titles itself. Its card
-  scrim stays a two color gradient: the API 36 Android TV emulator crashes drawing a three stop one.
-  Spotlight cards preview YouTube trailers via the official IFrame player in a WebView after 1.5 seconds of
-  continuous focus, muted. The player occupies an unobscured inset 16:9 area on the right with no overlays;
-  the left strip keeps the title/logo and details. Spotlight cards don't zoom on focus, and the video's
-  SurfaceView is ordered above the window: Fire TV's WebView plays video in a SurfaceView that ignores view scale
-  and relies on a hole punch the card's background covers. The origin and widget referrer are
-  `https://<applicationId>/` (including the debug suffix). A single process-wide controller owns one WebView,
-  never preloads, and destroys it on focus loss, rebind, pause, screensaver, memory pressure, end or error.
-  Memory pressure uses `ComponentCallbacks2`, which Android 14 and later no longer send to foreground apps, so there
-  the preview only stops on the other triggers. Low RAM devices and player areas smaller than 200×200 skip previews. Every YouTube trailer the item lists is
-  tried in order: videos that can never play (YouTube errors 2, 100, 101, 150) are skipped for the process, while
-  network errors and the 12 second startup watchdog retry twice with a backoff and again on the next focus. A
-  WebView renderer crash pauses previews for a minute; a compile-time kill switch turns them off. Deferred: full-screen in-app trailers from the details button, local-trailer
-  previews, and a user setting. Next: let
-  users turn it off and arrange rows, with fork settings in their own display preferences (`"deexfin"`), never
-  new `HomeSectionType` values in the `usersettings` preferences the official clients share. Keep only the
-  current and next backdrop decoded.
-- **Details:** A Compose details screen for movies, series and episodes, opened only from the typed call sites in
+- **New home:** Done: the stage, a navigation bar with every library, and a row with the six newest unwatched movies
+  and series that have a backdrop (`fork/home/HomeFragmentSpotlightRow.kt`). On Jellyfin 10.11 `isPlayed` does not
+  filter series, so the row drops watched titles itself. Next: let users arrange the fork's rows.
+- **Details:** Done: details on the stage. Possible later: a Compose details screen for movies, series and episodes, opened only from the typed call sites in
   `ItemLauncher.java` (`itemDetails(UUID)` also serves people and albums). My List is Favorites, not a playlist:
   adding a series to a playlist adds its episodes.
 - **Playback flow:** A next episode card when the credits (outro segment) start, or in the last 30 seconds without
   one; today Next Up only shows after the file ends (`PlaybackController.java`). Similar titles after a movie.
   Build on the legacy player: the new one is off by default, has no Next Up and always skips intros.
-- **Engagement polish:** Watch Next tuning. Optional local-trailer previews, off on low RAM devices. A pause
+- **Engagement polish:** Watch Next tuning. A pause
   screen with cast and chapter.
 
 Not feasible with Jellyfin data: arbitrary preview clips without trailers, a real Top 10 (no cross-user

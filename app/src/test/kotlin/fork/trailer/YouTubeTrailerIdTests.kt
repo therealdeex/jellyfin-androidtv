@@ -53,7 +53,7 @@ class YouTubeTrailerIdTests : FunSpec({
 		BaseItemDto(type = BaseItemKind.MOVIE, id = UUID.randomUUID()).youTubeTrailerIds() shouldBe emptyList()
 	}
 
-	test("only removed, private and embedding disabled videos are permanent failures") {
+	test("only removed, private and embedding refused videos are not tried again at once") {
 		listOf(2, 100, 101, 150).forEach { YouTubeTrailerId.isPermanentError(it) shouldBe true }
 		listOf(5, 153, 0).forEach { YouTubeTrailerId.isPermanentError(it) shouldBe false }
 	}

@@ -1,6 +1,7 @@
 package org.jellyfin.androidtv.preference
 
 import kotlinx.coroutines.runBlocking
+import org.jellyfin.androidtv.fork.preference.ForkPreferences
 import org.jellyfin.sdk.api.client.ApiClient
 
 /**
@@ -10,6 +11,7 @@ class PreferencesRepository(
 	private val api: ApiClient,
 	private val liveTvPreferences: LiveTvPreferences,
 	private val userSettingPreferences: UserSettingPreferences,
+	private val forkPreferences: ForkPreferences, // Fork
 ) {
 	private val libraryPreferences = mutableMapOf<String, LibraryPreferences>()
 
@@ -33,6 +35,7 @@ class PreferencesRepository(
 		// Relevant server issue: https://github.com/jellyfin/jellyfin/issues/5261
 		liveTvPreferences.update()
 		userSettingPreferences.update()
+		forkPreferences.update() // Fork
 
 		libraryPreferences.clear()
 	}
