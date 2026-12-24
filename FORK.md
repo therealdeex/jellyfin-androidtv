@@ -101,8 +101,10 @@ Trailers (`fork/trailer/`) start when a movie or series keeps the focus for 1.2 
 - Up to four trailers of a title are tried for up to 30 seconds, with one retry for failures that can go away. One that
   is refused is skipped for 10 minutes, not forever: YouTube limits devices that open many players with the same
   error 150 it uses for videos that can't be embedded.
-- They stop on focus changes, dialogs, settings, the screensaver, playback and memory pressure. Android 14 and later
-  no longer report memory pressure to foreground apps, so there the free memory is checked before a WebView starts.
+- They stop on focus changes, dialogs, settings, the screensaver, playback and when memory stays low. The
+  available memory is checked before a WebView starts and while a trailer plays, instead of using
+  `ComponentCallbacks2`: Fire TV reports critical memory for a moment whenever a WebView starts, and Android 14 and
+  later report nothing to foreground apps.
   Previews are off on low RAM devices, and silent while the user's music plays.
 
 Settings are in Customization: *Trailer previews* (off, muted, with sound) and *Preview next to library grids*. They are
@@ -110,7 +112,8 @@ stored per user on the server in the display preferences `"deexfin"`, never as n
 `usersettings` preferences the official clients share.
 
 Memory on the emulator (debug build, total PSS): about 240 to 290 MB before and 260 to 300 MB after the redesign. A
-YouTube trailer adds a WebView process of about 155 MB while it plays, a trailer file does not.
+YouTube trailer adds a WebView process of about 155 MB while it plays, a trailer file does not. On a Fire TV with 1.7 GB (AFTKRT) the app takes about 215 to 290 MB and the
+WebView process about 150 MB.
 
 ## Updating to a new upstream release
 
@@ -129,7 +132,6 @@ git push --force-with-lease github master release/v<old>
 
 - The grid next to the preview always scrolls vertically and ignores the grid direction setting. The poster size
   setting picks the number of columns.
-- YouTube previews were last checked on an emulator, not on a Fire TV, since the redesign.
 - When "always authenticate" is on or auto sign-in is off, the app destroys the session every time it goes to
   the background, but the launcher rows and the API client keep the last user. That needs a per-profile launcher
   policy, which belongs with kids mode.
