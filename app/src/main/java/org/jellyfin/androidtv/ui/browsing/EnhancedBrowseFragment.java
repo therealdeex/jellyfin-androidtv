@@ -35,6 +35,7 @@ import org.jellyfin.androidtv.data.model.DataRefreshService;
 import org.jellyfin.androidtv.data.querying.GetUserViewsRequest;
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository;
 import org.jellyfin.androidtv.databinding.EnhancedDetailBrowseBinding;
+import org.jellyfin.androidtv.fork.stage.RowSelectionListener;
 import org.jellyfin.androidtv.fork.stage.StageBinding;
 import org.jellyfin.androidtv.fork.stage.StageLayout;
 import org.jellyfin.androidtv.fork.stage.StageRowsFragment;
@@ -331,7 +332,7 @@ public class EnhancedBrowseFragment extends Fragment implements RowLoader, View.
         if (showViews) mClickedListener.registerListener(new SpecialViewClickedListener());
 
         mRowsFragment.setOnItemViewSelectedListener(mSelectedListener);
-        mSelectedListener.registerListener(new ItemViewSelectedListener());
+        mSelectedListener.registerListener(new RowSelectionListener(new ItemViewSelectedListener())); // Fork
 
         CoroutineUtils.readCustomMessagesOnLifecycle(getLifecycle(), customMessageRepository.getValue(), message -> {
             if (message.equals(CustomMessage.RefreshCurrentItem.INSTANCE)) refreshCurrentItem();
