@@ -36,6 +36,20 @@ fun verifyPinHash(pin: String, saltHex: String, expectedHashHex: String): Boolea
 fun requiresKidUnlock(isKid: Boolean, hasPin: Boolean, sessionUnlocked: Boolean): Boolean =
 	isKid && hasPin && !sessionUnlocked
 
+/**
+ * Switching into another kid profile is always free. Switching from a kid profile to an adult profile
+ * needs the parent PIN unless this session is already unlocked.
+ */
+fun requiresProfileSwitchPin(
+	currentIsKid: Boolean,
+	hasPin: Boolean,
+	sessionUnlocked: Boolean,
+	targetIsKid: Boolean,
+): Boolean = currentIsKid && hasPin && !sessionUnlocked && !targetIsKid
+
+fun canResetPinWithServerAdmin(authenticated: Boolean, isAdministrator: Boolean): Boolean =
+	authenticated && isAdministrator
+
 private val HEX_DIGITS = "0123456789abcdef".toCharArray()
 
 private fun ByteArray.toHex() = buildString(this.size * 2) {

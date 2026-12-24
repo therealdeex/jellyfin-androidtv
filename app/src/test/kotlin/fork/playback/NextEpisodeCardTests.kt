@@ -2,6 +2,8 @@ package org.jellyfin.androidtv.fork.playback
 
 import android.view.KeyEvent
 import io.kotest.core.spec.style.FunSpec
+import io.mockk.every
+import io.mockk.mockk
 import io.kotest.matchers.shouldBe
 import java.util.UUID
 
@@ -77,5 +79,20 @@ class NextEpisodeCardTests : FunSpec({
 		// Back dismisses card instead of leaving player
 		controller.onKey(KeyEvent.KEYCODE_BACK) shouldBe NextEpisodeKeyResult.Consumed
 		controller.visible shouldBe false
+	}
+	test("rankSimilarForMovieEnd puts movies and unplayed first and caps list") {
+		val playedMovie = mockk<org.jellyfin.sdk.model.api.BaseItemDto> {
+			every { type } returns org.jellyfin.sdk.model.api.BaseItemKind.MOVIE
+			every { userData } returns mockk { every { played } returns true }
+		}
+		val unplayedMovie = mockk<org.jellyfin.sdk.model.api.BaseItemDto> {
+			every { type } returns org.jellyfin.sdk.model.api.BaseItemKind.MOVIE
+			every { userData } returns mockk { every { played } returns false }
+		}
+		val show = mockk<org.jellyfin.sdk.model.api.BaseItemDto> {
+			every { type } returns org.jellyfin.sdk.model.api.BaseItemKind.SERIES
+			every { userData } returns null
+		}
+		rankSimilarForMovieEnd(listOf(playedMovie, show, unplayedMovie)) shouldBe listOf(unplayedMovie, playedMovie)
 	}
 })

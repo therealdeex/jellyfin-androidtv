@@ -26,6 +26,16 @@ class ForkPreferences(
 		val becauseYouWatchedRow = booleanPreference("becauseYouWatchedRow", true)
 
 		val favoritesRow = booleanPreference("favoritesRow", true)
+
+		val libraryFilterGrid = booleanPreference("libraryFilterGrid", true)
+
+		val pauseOverlayEnabled = booleanPreference("pauseOverlayEnabled", true)
+
+		val movieEndSimilar = booleanPreference("movieEndSimilar", true)
+
+		val movieEndCountdown = booleanPreference("movieEndCountdown", false)
+
+		val watchNextKids = booleanPreference("watchNextKids", false)
 	}
 }
 

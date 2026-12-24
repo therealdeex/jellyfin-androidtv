@@ -38,4 +38,34 @@
     <string name="fork_pin_unlock" translatable="false">Unlock</string>
     <string name="fork_pin_clear" translatable="false">Clear</string>
     <string name="fork_pin_backspace" translatable="false">⌫</string>
+    <string name="fork_pin_forgot" translatable="false">Forgot PIN?</string>
+    <string name="fork_pin_admin_reset_title" translatable="false">Verify server admin to reset PIN</string>
+    <string name="fork_pin_admin_username" translatable="false">Admin username</string>
+    <string name="fork_pin_admin_password" translatable="false">Password</string>
+    <string name="fork_pin_admin_verify" translatable="false">Verify</string>
+    <string name="fork_pin_admin_verify_failed" translatable="false">Could not verify an admin account on this server.</string>
+    <string name="fork_pin_resetting_new_title" translatable="false">Choose a new parent PIN</string>
+    <string name="fork_profile_switch_title" translatable="false">Switch profile</string>
+    <string name="fork_profile_kid_badge" translatable="false">Kid</string>
+    <string name="fork_profile_current" translatable="false">Current</string>
+    <string name="fork_profile_sign_out" translatable="false">Sign out / sign in another account</string>
+    <string name="fork_profile_switching" translatable="false">Switching…</string>
+    <string name="fork_kid_row_continue" translatable="false">Keep watching</string>
+    <string name="fork_kid_row_next" translatable="false">Next up</string>
+    <string name="fork_kid_row_new" translatable="false">New for you</string>
+    <string name="fork_kid_row_favorites" translatable="false">Favorites</string>
+    <string name="fork_library_filter_grid" translatable="false">Filter grid for movie &amp; show libraries</string>
+    <string name="fork_library_filter_grid_desc" translatable="false">Open movie and show libraries in the filter grid with sort and A–Z rail (off keeps the stage preview wall)</string>
+    <string name="fork_filter_empty" translatable="false">No items match these filters.</string>
+    <string name="fork_filter_load_error" translatable="false">Could not load items from the server.</string>
+    <string name="fork_search_recent" translatable="false">Recent searches</string>
+    <string name="fork_search_clear_recent" translatable="false">Clear</string>
+    <string name="fork_search_suggestions" translatable="false">Suggestions</string>
+    <string name="fork_search_no_results" translatable="false">No results for “%1$s”</string>
+    <string name="fork_movie_end_countdown" translatable="false">Countdown into next similar movie</string>
+    <string name="fork_movie_end_countdown_desc" translatable="false">After a movie ends, automatically start playing the top similar movie after a countdown</string>
+    <string name="fork_pause_overlay" translatable="false">Pause screen with cast &amp; chapters</string>
+    <string name="fork_pause_overlay_desc" translatable="false">Show cast and chapter jump buttons on a pause overlay during movies and shows</string>
+    <string name="fork_watch_next_kids" translatable="false">Launcher rows for kid profiles</string>
+    <string name="fork_watch_next_kids_desc" translatable="false">Allow kid profiles to publish Watch Next and preview channels on the TV home screen</string>
 </resources>

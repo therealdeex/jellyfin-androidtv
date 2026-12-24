@@ -2,6 +2,10 @@ package org.jellyfin.androidtv.ui.navigation
 
 import kotlinx.serialization.json.Json
 import org.jellyfin.androidtv.constant.Extras
+import org.jellyfin.androidtv.fork.library.ForkLibraryGridFragment // Fork
+import org.jellyfin.androidtv.fork.preference.ForkPreferences // Fork
+import org.jellyfin.sdk.model.api.CollectionType // Fork
+import org.koin.java.KoinJavaComponent // Fork
 import org.jellyfin.androidtv.ui.browsing.BrowseGridFragment
 import org.jellyfin.androidtv.ui.browsing.BrowseRecordingsFragment
 import org.jellyfin.androidtv.ui.browsing.BrowseScheduleFragment
@@ -39,11 +43,23 @@ object Destinations {
 
 	// Browsing
 	// TODO only pass item id instead of complete JSON to browsing destinations
-	fun libraryBrowser(item: BaseItemDto, includeType: String? = null) =
-		fragmentDestination<BrowseGridFragment> {
+	fun libraryBrowser(item: BaseItemDto, includeType: String? = null): Destination.Fragment { // Fork: filter grid route
+		if (includeType == null &&
+			(item.collectionType == CollectionType.MOVIES || item.collectionType == CollectionType.TVSHOWS) &&
+			KoinJavaComponent.get<ForkPreferences>(ForkPreferences::class.java)[ForkPreferences.libraryFilterGrid]
+		) {
+			return libraryFilterGrid(item)
+		}
+		return fragmentDestination<BrowseGridFragment> {
 			putString(Extras.Folder, Json.encodeToString(item))
 			putString(Extras.IncludeType, includeType)
 		}
+	}
+
+	// Fork: Compose library filter grid destination
+	fun libraryFilterGrid(item: BaseItemDto) = fragmentDestination<ForkLibraryGridFragment> {
+		putString(Extras.Folder, Json.encodeToString(item))
+	}
 
 	// TODO only pass item id instead of complete JSON to browsing destinations
 	fun librarySmartScreen(item: BaseItemDto) = fragmentDestination<BrowseViewFragment> {
@@ -137,6 +153,11 @@ object Destinations {
 
 	fun videoPlayerNew(position: Int?) = fragmentDestination<VideoPlayerFragment> {
 		putInt(VideoPlayerFragment.EXTRA_POSITION, position ?: 0)
+	}
+
+	// Fork: post-movie "more like this" screen
+	fun movieEnd(item: UUID) = fragmentDestination<org.jellyfin.androidtv.fork.playback.MovieEndFragment> {
+		putString(org.jellyfin.androidtv.fork.playback.MovieEndFragment.ARGUMENT_ITEM_ID, item.toString())
 	}
 
 	fun nextUp(item: UUID) = fragmentDestination<NextUpFragment> {

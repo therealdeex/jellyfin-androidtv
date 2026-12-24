@@ -13,6 +13,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.jellyfin.androidtv.R;
+import org.jellyfin.androidtv.fork.preference.ForkPreferences; // Fork
 import org.jellyfin.androidtv.data.compat.PlaybackException;
 import org.jellyfin.androidtv.data.compat.StreamInfo;
 import org.jellyfin.androidtv.data.compat.VideoOptions;
@@ -65,6 +66,7 @@ public class PlaybackController implements PlaybackControllerNotifiable {
 
     private Lazy<PlaybackManager> playbackManager = inject(PlaybackManager.class);
     private Lazy<UserPreferences> userPreferences = inject(UserPreferences.class);
+    private final Lazy<ForkPreferences> forkPreferences = inject(ForkPreferences.class); // Fork
     private Lazy<VideoQueueManager> videoQueueManager = inject(VideoQueueManager.class);
     private Lazy<ApiClient> api = inject(ApiClient.class);
     private Lazy<DataRefreshService> dataRefreshService = inject(DataRefreshService.class);
@@ -1204,6 +1206,13 @@ public class PlaybackController implements PlaybackControllerNotifiable {
         BaseItemDto nextItem = getNextItem();
         BaseItemDto curItem = getCurrentlyPlayingItem();
         if (nextItem == null || curItem == null) {
+            // Fork: when a movie ends with nothing queued next, offer similar movies (and optional countdown)
+            if (nextItem == null && curItem != null && curItem.getType() == BaseItemKind.MOVIE
+                    && mFragment != null && forkPreferences.getValue().get(ForkPreferences.Companion.getMovieEndSimilar())) {
+                mFragment.showMovieEnd(curItem.getId());
+                endPlayback();
+                return;
+            }
             endPlayback(true);
             return;
         }

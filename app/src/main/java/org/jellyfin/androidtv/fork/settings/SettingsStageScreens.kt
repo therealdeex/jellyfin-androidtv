@@ -53,6 +53,54 @@ fun LazyListScope.stageSettings() {
 	}
 
 	item {
+		var enabled by rememberPreference(koinInject<ForkPreferences>(), ForkPreferences.pauseOverlayEnabled)
+
+		ListButton(
+			headingContent = { Text(stringResource(R.string.fork_pause_overlay)) },
+			captionContent = { Text(stringResource(R.string.fork_pause_overlay_desc)) },
+			trailingContent = { Checkbox(checked = enabled) },
+			onClick = { enabled = !enabled },
+			modifier = Modifier.focusKey("fork_pause_overlay_enabled")
+		)
+	}
+
+	item {
+		var enabled by rememberPreference(koinInject<ForkPreferences>(), ForkPreferences.watchNextKids)
+
+		ListButton(
+			headingContent = { Text(stringResource(R.string.fork_watch_next_kids)) },
+			captionContent = { Text(stringResource(R.string.fork_watch_next_kids_desc)) },
+			trailingContent = { Checkbox(checked = enabled) },
+			onClick = { enabled = !enabled },
+			modifier = Modifier.focusKey("fork_watch_next_kids")
+		)
+	}
+
+	item {
+		var enabled by rememberPreference(koinInject<ForkPreferences>(), ForkPreferences.movieEndCountdown)
+
+		ListButton(
+			headingContent = { Text(stringResource(R.string.fork_movie_end_countdown)) },
+			captionContent = { Text(stringResource(R.string.fork_movie_end_countdown_desc)) },
+			trailingContent = { Checkbox(checked = enabled) },
+			onClick = { enabled = !enabled },
+			modifier = Modifier.focusKey("fork_movie_end_countdown")
+		)
+	}
+
+	item {
+		var enabled by rememberPreference(koinInject<ForkPreferences>(), ForkPreferences.libraryFilterGrid)
+
+		ListButton(
+			headingContent = { Text(stringResource(R.string.fork_library_filter_grid)) },
+			captionContent = { Text(stringResource(R.string.fork_library_filter_grid_desc)) },
+			trailingContent = { Checkbox(checked = enabled) },
+			onClick = { enabled = !enabled },
+			modifier = Modifier.focusKey("fork_library_filter_grid")
+		)
+	}
+
+	item {
 		var enabled by rememberPreference(koinInject<ForkPreferences>(), ForkPreferences.becauseYouWatchedRow)
 
 		ListButton(

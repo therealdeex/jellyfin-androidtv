@@ -17,7 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,20 +35,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ProcessLifecycleOwner
-import androidx.lifecycle.lifecycleScope
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import java.util.UUID
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.launch
 import org.jellyfin.androidtv.R
-import org.jellyfin.androidtv.auth.repository.SessionRepository
-import org.jellyfin.androidtv.auth.repository.UserRepository
 import org.jellyfin.androidtv.fork.kids.KidsModeManager
-import org.jellyfin.androidtv.integration.LeanbackChannelWorker
+import org.jellyfin.androidtv.ui.itemhandling.ItemLauncherHelper
+import org.jellyfin.androidtv.auth.repository.UserRepository
 import org.jellyfin.androidtv.ui.NowPlayingComposable
 import org.jellyfin.androidtv.ui.base.Icon
 import org.jellyfin.androidtv.ui.base.JellyfinTheme
@@ -57,11 +55,8 @@ import org.jellyfin.androidtv.ui.base.button.Button
 import org.jellyfin.androidtv.ui.base.button.ButtonDefaults
 import org.jellyfin.androidtv.ui.base.button.IconButton
 import org.jellyfin.androidtv.ui.base.button.IconButtonDefaults
-import org.jellyfin.androidtv.ui.itemhandling.ItemLauncherHelper
-import org.jellyfin.androidtv.ui.navigation.ActivityDestinations
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
-import org.jellyfin.androidtv.ui.playback.MediaManager
 import org.jellyfin.androidtv.ui.settings.compat.SettingsViewModel
 import org.jellyfin.androidtv.ui.shared.toolbar.ToolbarClock
 import org.jellyfin.androidtv.util.apiclient.getUrl
@@ -89,6 +84,8 @@ fun NavBar(active: NavTab?, modifier: Modifier = Modifier) {
 	val libraryTabs = koinInject<LibraryTabs>()
 	val settingsViewModel = koinActivityViewModel<SettingsViewModel>()
 	val libraries by libraryTabs.libraries.collectAsState(emptyList())
+	val kidsMode = koinInject<KidsModeManager>() // Fork: simplified bar for kid profiles
+	val isKidProfile by kidsMode.isCurrentUserKid.collectAsState() // Fork
 	val scope = rememberCoroutineScope()
 	val activeTab = remember { FocusRequester() }
 
@@ -133,18 +130,20 @@ fun NavBar(active: NavTab?, modifier: Modifier = Modifier) {
 					}
 				}
 
-				NowPlayingComposable(onFocusableChange = {})
+				if (!isKidProfile) { // Fork: kids get a simplified top bar
+					NowPlayingComposable(onFocusableChange = {})
 
-				val searchActive = active == NavTab.Search
-				IconButton(
-					onClick = { if (!searchActive) navigationRepository.navigate(Destinations.search()) },
-					colors = tabColors(searchActive),
-					modifier = if (searchActive) Modifier.focusRequester(activeTab) else Modifier,
-				) {
-					Icon(ImageVector.vectorResource(R.drawable.ic_search), stringResource(R.string.lbl_search))
-				}
-				IconButton(onClick = { settingsViewModel.show() }) {
-					Icon(ImageVector.vectorResource(R.drawable.ic_settings), stringResource(R.string.lbl_settings))
+					val searchActive = active == NavTab.Search
+					IconButton(
+						onClick = { if (!searchActive) navigationRepository.navigate(Destinations.search()) },
+						colors = tabColors(searchActive),
+						modifier = if (searchActive) Modifier.focusRequester(activeTab) else Modifier,
+					) {
+						Icon(ImageVector.vectorResource(R.drawable.ic_search), stringResource(R.string.lbl_search))
+					}
+					IconButton(onClick = { settingsViewModel.show() }) {
+						Icon(ImageVector.vectorResource(R.drawable.ic_settings), stringResource(R.string.lbl_settings))
+					}
 				}
 				ToolbarClock(Modifier.padding(start = 8.dp))
 			}
@@ -168,16 +167,12 @@ private fun tabColors(active: Boolean) = if (active) ButtonDefaults.colors(
 	contentColor = JellyfinTheme.colorScheme.onButtonActive,
 ) else ButtonDefaults.colors()
 
-/** Switches to another user. */
+/** Opens the quick profile switcher. */
 @Composable
 private fun UserButton() {
 	val api = koinInject<ApiClient>()
 	val userRepository = koinInject<UserRepository>()
-	val mediaManager = koinInject<MediaManager>()
-	val sessionRepository = koinInject<SessionRepository>()
-	val kidsMode = koinInject<KidsModeManager>()
-	val activity = LocalActivity.current
-	val appContext = LocalContext.current.applicationContext
+	var showSwitcher by remember { mutableStateOf(false) } // Fork
 
 	// The user is null while signing out, keep the picture until the screen closes
 	val currentUser by remember { userRepository.currentUser.filterNotNull() }.collectAsState(null)
@@ -185,21 +180,7 @@ private fun UserButton() {
 	val imageState by rememberAsyncImagePainter(image).state.collectAsState()
 
 	IconButton(
-		onClick = {
-			kidsMode.withUnlockOrRequest {
-				mediaManager.clearAudioQueue()
-				// Sign out (not just destroy) so the shared API client stops acting as this user, and don't leave this
-				// user's items on the Android TV home screen
-				sessionRepository.signOut()
-				ProcessLifecycleOwner.get().lifecycleScope.launch(Dispatchers.IO) {
-					runCatching { LeanbackChannelWorker.clearPrograms(appContext) }
-						.onFailure { Timber.w(it, "Unable to clear launcher programs") }
-				}
-
-				activity?.startActivity(ActivityDestinations.startup(activity))
-				activity?.finishAfterTransition()
-			}
-		},
+		onClick = { showSwitcher = true }, // Fork: quick switch instead of full sign-out
 		contentPadding = if (imageState is AsyncImagePainter.State.Success) PaddingValues(3.dp) else IconButtonDefaults.ContentPadding,
 	) {
 		ProfilePicture(
@@ -207,6 +188,10 @@ private fun UserButton() {
 			contentDescription = stringResource(R.string.lbl_switch_user),
 			modifier = Modifier.aspectRatio(1f).clip(IconButtonDefaults.Shape),
 		)
+	}
+
+	if (showSwitcher) { // Fork
+		org.jellyfin.androidtv.fork.kids.ProfileSwitcherDialog(visible = showSwitcher, onDismiss = { showSwitcher = false })
 	}
 }
 

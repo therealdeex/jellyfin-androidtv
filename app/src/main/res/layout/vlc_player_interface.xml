@@ -122,6 +122,10 @@
         android:layout_height="match_parent" />
 
     <!-- Fork: next-episode card at credits / last 30s -->
+    <org.jellyfin.androidtv.fork.playback.PauseOverlayView
+        android:id="@+id/pause_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
     <org.jellyfin.androidtv.fork.playback.NextEpisodeCardView
         android:id="@+id/next_episode_card"
         android:layout_width="match_parent"

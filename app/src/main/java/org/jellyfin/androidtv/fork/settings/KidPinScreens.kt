@@ -34,6 +34,20 @@ import org.jellyfin.androidtv.fork.kids.MAX_PIN_LENGTH
 import org.jellyfin.androidtv.fork.kids.MIN_PIN_LENGTH
 import org.jellyfin.androidtv.fork.kids.PinSetupFlow
 import org.jellyfin.androidtv.fork.kids.PinSetupResult
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jellyfin.androidtv.fork.kids.canResetPinWithServerAdmin
+import org.jellyfin.androidtv.util.sdk.forUser
+import org.jellyfin.sdk.Jellyfin
+import org.jellyfin.sdk.model.DeviceInfo
+import org.jellyfin.sdk.api.client.extensions.userApi
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.base.button.Button
 import org.jellyfin.androidtv.ui.base.dialog.DialogBase
@@ -172,29 +186,185 @@ fun KidUnlockPrompt() {
 		onDismissRequest = { manager.cancelUnlock() },
 	) {
 		val request = pending ?: return@DialogBase
+		var mode by remember(request) { mutableStateOf("pin") }
 		var pin by remember(request) { mutableStateOf("") }
 		var wrong by remember(request) { mutableStateOf(false) }
 
 		Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-			PinPad(
-				title = stringResource(R.string.fork_pin_enter_pin_title),
-				entry = pin,
-				submitLabel = stringResource(R.string.fork_pin_unlock),
-				cancelLabel = stringResource(R.string.lbl_cancel),
-				errorMessage = if (wrong) stringResource(R.string.fork_pin_wrong) else null,
-				onDigit = { if (pin.length < MAX_PIN_LENGTH) { pin += it; wrong = false } },
-				onBackspace = { pin = pin.dropLast(1); wrong = false },
-				onClear = { pin = ""; wrong = false },
-				onSubmit = {
-					if (!manager.submitUnlockPin(pin)) {
-						pin = ""
-						wrong = true
+			when (mode) {
+				"admin" -> PinAdminResetPanel(
+					onVerified = { mode = "newPin" },
+					onBack = { mode = "pin" },
+				)
+
+				"newPin" -> {
+					val flow = remember { PinSetupFlow(false) }
+					var snap by remember { mutableStateOf(PinUiSnapshot(flow.step, flow.entry, flow.error)) }
+					val sync = { snap = PinUiSnapshot(flow.step, flow.entry, flow.error) }
+					val errorText = when {
+						!snap.error -> null
+						snap.step == PinSetupFlow.Step.NEW_PIN -> stringResource(R.string.fork_pin_invalid)
+						else -> stringResource(R.string.fork_pin_mismatch)
 					}
-				},
-				onCancel = { manager.cancelUnlock() },
-			)
+
+					PinPad(
+						title = stringResource(
+							if (snap.step == PinSetupFlow.Step.CONFIRM_PIN) R.string.fork_pin_confirm_new
+							else R.string.fork_pin_resetting_new_title
+						),
+						entry = snap.entry,
+						submitLabel = stringResource(R.string.fork_pin_unlock),
+						cancelLabel = stringResource(R.string.lbl_cancel),
+						errorMessage = errorText,
+						onDigit = { flow.onDigit(it); sync() },
+						onBackspace = { flow.onBackspace(); sync() },
+						onClear = { repeat(flow.entry.length) { flow.onBackspace() }; sync() },
+						onSubmit = {
+							val result = flow.submit { true }
+							if (result is PinSetupResult.Save) {
+								manager.setParentPin(result.pin)
+								manager.submitUnlockPin(result.pin)
+							} else {
+								sync()
+							}
+						},
+						onCancel = { manager.cancelUnlock() },
+					)
+				}
+
+				else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+					PinPad(
+						title = stringResource(R.string.fork_pin_enter_pin_title),
+						entry = pin,
+						submitLabel = stringResource(R.string.fork_pin_unlock),
+						cancelLabel = stringResource(R.string.lbl_cancel),
+						errorMessage = if (wrong) stringResource(R.string.fork_pin_wrong) else null,
+						onDigit = { if (pin.length < MAX_PIN_LENGTH) { pin += it; wrong = false } },
+						onBackspace = { pin = pin.dropLast(1); wrong = false },
+						onClear = { pin = ""; wrong = false },
+						onSubmit = {
+							if (!manager.submitUnlockPin(pin)) {
+								pin = ""
+								wrong = true
+							}
+						},
+						onCancel = { manager.cancelUnlock() },
+					)
+					Spacer(Modifier.height(8.dp))
+					Button(onClick = { mode = "admin" }) {
+						Text(stringResource(R.string.fork_pin_forgot))
+					}
+				}
+			}
 		}
 	}
+}
+
+@Composable
+private fun PinAdminResetPanel(
+	onVerified: () -> Unit,
+	onBack: () -> Unit,
+) {
+	val scope = rememberCoroutineScope()
+	val jellyfin = koinInject<Jellyfin>()
+	val defaultDeviceInfo = koinInject<DeviceInfo>(qualifier = org.jellyfin.androidtv.di.defaultDeviceInfo)
+	val serverRepository = koinInject<ServerRepository>()
+	val server by serverRepository.currentServer.collectAsState()
+
+	var username by remember { mutableStateOf("") }
+	var password by remember { mutableStateOf("") }
+	var busy by remember { mutableStateOf(false) }
+	var failed by remember { mutableStateOf(false) }
+
+	Column(
+		modifier = Modifier
+			.clip(RoundedCornerShape(12.dp))
+			.background(Color(0xFF1B1B1B))
+			.padding(24.dp)
+			.width(420.dp),
+		horizontalAlignment = Alignment.CenterHorizontally,
+		verticalArrangement = Arrangement.spacedBy(10.dp),
+	) {
+		Text(stringResource(R.string.fork_pin_admin_reset_title), color = Color.White, fontSize = 17.sp)
+		PinCredentialField(
+			value = username,
+			onValueChange = { username = it; failed = false },
+			label = stringResource(R.string.fork_pin_admin_username),
+			password = false,
+		)
+		PinCredentialField(
+			value = password,
+			onValueChange = { password = it; failed = false },
+			label = stringResource(R.string.fork_pin_admin_password),
+			password = true,
+		)
+		if (failed) {
+			Text(stringResource(R.string.fork_pin_admin_verify_failed), color = Color(0xFFFF6E6E), fontSize = 13.sp)
+		}
+		Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+			Button(
+				enabled = !busy && username.isNotBlank() && server != null,
+				onClick = {
+					val srv = server ?: return@Button
+					busy = true
+					scope.launch {
+						val ok = withContext(Dispatchers.IO) {
+							try {
+								// Use a dedicated deviceId so verifying admin credentials never revokes a profile's stored login token
+								val api = jellyfin.createApi(
+									srv.address,
+									deviceInfo = defaultDeviceInfo.forUser("__deexfin_pin_check__"),
+								)
+								val result = api.userApi.authenticateUserByName(org.jellyfin.sdk.model.api.AuthenticateUserByName(username = username.trim(), pw = password)).content
+								canResetPinWithServerAdmin(
+									!result.accessToken.isNullOrBlank(),
+									result.user?.policy?.isAdministrator == true,
+								)
+							} catch (_: Exception) {
+								false
+							}
+						}
+						busy = false
+						if (ok) onVerified() else failed = true
+					}
+				},
+			) {
+				Text(stringResource(R.string.fork_pin_admin_verify))
+			}
+			Button(onClick = onBack) {
+				Text(stringResource(R.string.lbl_cancel))
+			}
+		}
+	}
+}
+
+@Composable
+private fun PinCredentialField(
+	value: String,
+	onValueChange: (String) -> Unit,
+	label: String,
+	password: Boolean,
+) {
+	BasicTextField(
+		value = value,
+		onValueChange = onValueChange,
+		singleLine = true,
+		textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
+		visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+		keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text),
+		decorationBox = { inner ->
+			Box(
+				modifier = Modifier
+					.fillMaxWidth()
+					.clip(RoundedCornerShape(6.dp))
+					.background(Color(0xFF2E2E2E))
+					.padding(horizontal = 12.dp, vertical = 12.dp),
+			) {
+				if (value.isEmpty()) Text(label, color = Color(0xFF9E9E9E), fontSize = 15.sp)
+				inner()
+			}
+		},
+	)
 }
 
 @Composable

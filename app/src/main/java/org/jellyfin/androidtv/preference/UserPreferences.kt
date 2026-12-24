@@ -34,8 +34,12 @@ import kotlin.time.Duration.Companion.minutes
  *
  * @param context Context to get the SharedPreferences from
  */
-class UserPreferences(context: Context) : SharedPreferenceStore(
-	sharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
+class UserPreferences(
+	context: Context,
+	// Fork: DI passes a per-profile store for playback/subtitle keys; default keeps device-wide behavior for tests
+	sharedPreferences: android.content.SharedPreferences = PreferenceManager.getDefaultSharedPreferences(context),
+) : SharedPreferenceStore(
+	sharedPreferences = sharedPreferences // Fork
 ) {
 	companion object {
 		/* Display */

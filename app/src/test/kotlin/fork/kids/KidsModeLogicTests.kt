@@ -83,4 +83,19 @@ class KidsModeLogicTests : FunSpec({
 		flow2.onDigit('5') shouldBe true
 		flow2.entry shouldBe "48295"
 	}
+
+	test("switching PIN policy only gates kid to non-kid transitions") {
+		requiresProfileSwitchPin(currentIsKid = true, hasPin = true, sessionUnlocked = false, targetIsKid = true) shouldBe false
+		requiresProfileSwitchPin(currentIsKid = true, hasPin = true, sessionUnlocked = false, targetIsKid = false) shouldBe true
+		requiresProfileSwitchPin(currentIsKid = false, hasPin = true, sessionUnlocked = false, targetIsKid = false) shouldBe false
+		requiresProfileSwitchPin(currentIsKid = true, hasPin = true, sessionUnlocked = true, targetIsKid = false) shouldBe false
+		requiresProfileSwitchPin(currentIsKid = true, hasPin = false, sessionUnlocked = false, targetIsKid = false) shouldBe false
+	}
+
+	test("PIN reset via server credentials requires an admin account") {
+		canResetPinWithServerAdmin(authenticated = true, isAdministrator = true) shouldBe true
+		canResetPinWithServerAdmin(authenticated = true, isAdministrator = false) shouldBe false
+		canResetPinWithServerAdmin(authenticated = false, isAdministrator = true) shouldBe false
+	}
+
 })

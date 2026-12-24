@@ -5,11 +5,13 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +34,14 @@ import androidx.lifecycle.Lifecycle
 import org.jellyfin.androidtv.ui.search.composable.SearchTextInput
 import org.jellyfin.androidtv.ui.search.composable.SearchVoiceInput
 import org.jellyfin.androidtv.fork.nav.NavBar
+import org.jellyfin.androidtv.fork.search.FALLBACK_SEARCH_SUGGESTIONS // Fork
+import org.jellyfin.androidtv.fork.search.RecentSearchStore // Fork
+import org.jellyfin.androidtv.fork.search.SearchEmptyPanel // Fork
+import org.jellyfin.androidtv.auth.repository.UserRepository // Fork
+import kotlinx.coroutines.Dispatchers // Fork
+import kotlinx.coroutines.withContext // Fork
+import org.jellyfin.sdk.api.client.ApiClient // Fork
+import org.jellyfin.sdk.api.client.extensions.filterApi // Fork
 import org.jellyfin.androidtv.fork.nav.NavTab
 import org.jellyfin.androidtv.util.speech.rememberSpeechRecognizerAvailability
 import org.koin.androidx.compose.koinViewModel
@@ -53,6 +63,27 @@ class SearchFragment : Fragment() {
 		var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
 		val textInputFocusRequester = remember { FocusRequester() }
 		val resultFocusRequester = remember { FocusRequester() }
+
+		// Fork: recent searches and library genre suggestions for the empty/hints view
+		val userRepository = koinInject<UserRepository>()
+		val currentUser by userRepository.currentUser.collectAsState()
+		val uid = currentUser?.id?.toString()
+		val recentStore = remember { RecentSearchStore(requireContext()) }
+		var recent by remember(uid) { mutableStateOf(recentStore.load(uid)) }
+		var genreSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+		val api = koinInject<ApiClient>()
+		val results by viewModel.searchResultsFlow.collectAsState()
+		val isSearching by viewModel.isSearching.collectAsState()
+
+		LaunchedEffect(Unit) {
+			val loaded = withContext(Dispatchers.IO) {
+				runCatching {
+					api.filterApi.getQueryFilters(recursive = true).content.genres.orEmpty()
+						.mapNotNull { it.name }.distinct().take(20)
+				}.getOrDefault(emptyList())
+			}
+			genreSuggestions = loaded.ifEmpty { FALLBACK_SEARCH_SUGGESTIONS }
+		}
 		val speechRecognizerAvailability = rememberSpeechRecognizerAvailability()
 
 		LaunchedEffect(Unit) {
@@ -99,6 +130,8 @@ class SearchFragment : Fragment() {
 						viewModel.searchDebounced(query.text)
 					},
 					onQuerySubmit = {
+						recentStore.record(uid, query.text) // Fork
+						recent = recentStore.load(uid) // Fork
 						viewModel.searchImmediately(query.text)
 						// Note: We MUST change the focus to somewhere else when the keyboard is submitted because some vendors (like Amazon)
 						// will otherwise just keep showing a (fullscreen) keyboard, soft-locking the app.
@@ -115,6 +148,9 @@ class SearchFragment : Fragment() {
 			// we do switch the focus, we reset the leanback state so it won't cause weird behavior when focus is regained
 			var rowsSupportFragment by remember { mutableStateOf<RowsSupportFragment?>(null) }
 
+			val hasResults = results.any { it.items.isNotEmpty() } // Fork
+			// Fork: overlay recents/suggestions or hints instead of an empty leanback grid
+			Box(modifier = Modifier.fillMaxSize().padding(top = 5.dp)) {
 			AndroidFragment<RowsSupportFragment>(
 				modifier = Modifier
 					.focusGroup()
@@ -140,6 +176,26 @@ class SearchFragment : Fragment() {
 					fragment.onItemViewSelectedListener = searchFragmentDelegate.onItemViewSelectedListener
 				}
 			)
+
+			if (query.text.isBlank() || (!isSearching && !hasResults)) { // Fork
+				SearchEmptyPanel(
+					query = query.text,
+					recent = recent,
+					suggestions = genreSuggestions,
+					onPick = { term ->
+						query = query.copy(text = term)
+						recentStore.record(uid, term)
+						recent = recentStore.load(uid)
+						viewModel.searchImmediately(term)
+						resultFocusRequester.requestFocus()
+					},
+					onClearRecent = {
+						recentStore.clear(uid)
+						recent = recentStore.load(uid)
+					},
+				)
+			}
+			} // Fork: end Box
 		}
 	}
 }
