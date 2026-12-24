@@ -51,6 +51,30 @@ fun LazyListScope.stageSettings() {
 			modifier = Modifier.focusKey("fork_library_preview")
 		)
 	}
+
+	item {
+		var enabled by rememberPreference(koinInject<ForkPreferences>(), ForkPreferences.becauseYouWatchedRow)
+
+		ListButton(
+			headingContent = { Text(stringResource(R.string.fork_because_you_watched_row)) },
+			captionContent = { Text(stringResource(R.string.fork_because_you_watched_row_description)) },
+			trailingContent = { Checkbox(checked = enabled) },
+			onClick = { enabled = !enabled },
+			modifier = Modifier.focusKey("fork_because_you_watched_row")
+		)
+	}
+
+	item {
+		var enabled by rememberPreference(koinInject<ForkPreferences>(), ForkPreferences.favoritesRow)
+
+		ListButton(
+			headingContent = { Text(stringResource(R.string.fork_favorites_row)) },
+			captionContent = { Text(stringResource(R.string.fork_favorites_row_description)) },
+			trailingContent = { Checkbox(checked = enabled) },
+			onClick = { enabled = !enabled },
+			modifier = Modifier.focusKey("fork_favorites_row")
+		)
+	}
 }
 
 @Composable
