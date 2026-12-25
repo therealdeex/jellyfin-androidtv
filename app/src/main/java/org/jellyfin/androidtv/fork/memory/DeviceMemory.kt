@@ -46,7 +46,10 @@ object DeviceMemory {
 		cache.clear()
 	}
 
-	/** ActivityManager.MemoryInfo doesn't include swap, and Android closes apps when it runs out. */
+	/**
+	 * ActivityManager.MemoryInfo doesn't include swap. Low is the normal state of a stick in use, so take it as a hint to
+	 * free memory and not as a reason to turn features off.
+	 */
 	fun isSwapLow(): Boolean = try {
 		File("/proc/meminfo").useLines { isSwapLow(it) }
 	} catch (error: IOException) {

@@ -144,7 +144,10 @@ while a user left it. `fork/memory/DeviceMemory.kt` has the limits:
 - **Images:** one `ImageLoader`, and so one cache (15% of the heap, 58 MB on a stick). `rememberAsyncImagePainter` uses
   Coil's singleton, which `KoinInitializer` points to the same loader; without it Compose screens fill a second cache of
   77 MB. The cache is released when playback starts and when the app is left. Images on the screen are not affected.
-- **YouTube trailers** don't start with less than 10% of the swap free, and stop when it stays below that.
+- **YouTube trailers:** the image cache is released before a WebView starts with less than 10% of the swap free. Don't
+  block or stop trailers for low swap, 0.20.1-fork.14 did and they ended after 6 seconds: an idle stick has about 15%
+  free, a WebView takes it to 2 to 8%, and `lmkd` then closes cached apps (`oom_adj` 900 and up) and not the one on the
+  screen. `ActivityManager.MemoryInfo.lowMemory` is what stops them.
 
 To measure, read `/proc/<pid>/smaps` with `run-as`. `dumpsys meminfo` runs a garbage collection first and hides peaks.
 `dumpsys activity exit-info <package>` and `dumpsys dropbox --print data_app_crash` show why Android closed the app.
