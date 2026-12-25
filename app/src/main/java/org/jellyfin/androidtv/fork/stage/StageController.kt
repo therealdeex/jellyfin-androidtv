@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.jellyfin.androidtv.data.service.BackgroundService
+import org.jellyfin.androidtv.fork.memory.DeviceMemory
 import org.jellyfin.androidtv.fork.preference.ForkPreferences
 import org.jellyfin.androidtv.fork.preference.TrailerPreviewMode
 import org.jellyfin.androidtv.fork.trailer.LocalTrailerPlayer
@@ -349,7 +350,7 @@ class StageController(
 	/** Don't push the rest of the system out of memory for a preview. */
 	private fun hasMemoryForWebView(): Boolean {
 		val info = memoryInfo()
-		val enough = !info.lowMemory && info.availMem >= info.threshold + WEB_VIEW_MEMORY
+		val enough = !info.lowMemory && info.availMem >= info.threshold + WEB_VIEW_MEMORY && !DeviceMemory.isSwapLow()
 		if (!enough) Timber.i("Not enough memory for a YouTube trailer, %d MB available", info.availMem / BYTES_PER_MB)
 		return enough
 	}
@@ -362,7 +363,7 @@ class StageController(
 		var low = 0
 		while (low < MEMORY_CHECKS) {
 			delay(MEMORY_CHECK_MS)
-			low = if (memoryInfo().lowMemory) low + 1 else 0
+			low = if (memoryInfo().lowMemory || DeviceMemory.isSwapLow()) low + 1 else 0
 		}
 		Timber.i("Memory is low, no trailers for a minute")
 		pausedUntil = SystemClock.elapsedRealtime() + MEMORY_PAUSE_MS

@@ -19,12 +19,14 @@ import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import coil3.ImageLoader // Fork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import org.jellyfin.androidtv.auth.repository.SessionRepository
 import org.jellyfin.androidtv.auth.repository.UserRepository
+import org.jellyfin.androidtv.fork.memory.DeviceMemory // Fork
 import org.jellyfin.androidtv.fork.playback.NextEpisodeCardKeyRouter // Fork
 import org.jellyfin.androidtv.fork.playback.PauseOverlayKeyRouter // Fork
 import org.jellyfin.androidtv.fork.stage.StageBackground
@@ -51,6 +53,7 @@ class MainActivity : FragmentActivity() {
 	private val interactionTrackerViewModel by viewModel<InteractionTrackerViewModel>()
 	private val workManager by inject<WorkManager>()
 	private val stageController by inject<StageController>() // Fork
+	private val imageLoader by inject<ImageLoader>() // Fork
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		applyTheme()
@@ -123,6 +126,9 @@ class MainActivity : FragmentActivity() {
 
 	override fun onStop() {
 		super.onStop()
+
+		// Fork: only keep the images on the current screen, a smaller app is less likely to be closed in the background
+		DeviceMemory.releaseImages(imageLoader)
 
 		workManager.enqueue(OneTimeWorkRequestBuilder<LeanbackChannelWorker>().build())
 

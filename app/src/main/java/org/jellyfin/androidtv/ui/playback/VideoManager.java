@@ -48,6 +48,7 @@ import androidx.media3.ui.PlayerView;
 
 import org.jellyfin.androidtv.R;
 import org.jellyfin.androidtv.data.compat.StreamInfo;
+import org.jellyfin.androidtv.fork.memory.DeviceMemory;
 import org.jellyfin.androidtv.preference.UserPreferences;
 import org.jellyfin.androidtv.preference.constant.BufferLength;
 import org.jellyfin.androidtv.preference.constant.ZoomMode;
@@ -62,6 +63,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
+import coil3.ImageLoader;
 import io.github.peerless2012.ass.media.AssHandler;
 import io.github.peerless2012.ass.media.AssHandlerConfig;
 import io.github.peerless2012.ass.media.factory.AssRenderersFactory;
@@ -97,6 +99,9 @@ public class VideoManager {
         mActivity = activity;
         _helper = helper;
         nightModeEnabled = userPreferences.get(UserPreferences.Companion.getAudioNightMode());
+
+        // Fork: the posters of the previous screens are not visible during playback, make room for the video
+        DeviceMemory.releaseImages(KoinJavaComponent.get(ImageLoader.class));
 
         boolean assDirectPlay = userPreferences.get(UserPreferences.Companion.getAssDirectPlay());
         AssHandler assHandler = assDirectPlay ? new AssHandler(AssRenderType.OVERLAY_OPEN_GL, new AssHandlerConfig()) : null;
@@ -260,7 +265,7 @@ public class VideoManager {
                     .setBufferDurationsMs(80_000, 240_000, 5_000, 10_000)
                     .build();
         } else {
-            loadControl = new DefaultLoadControl();
+            loadControl = DeviceMemory.createLoadControl(context); // Fork: less video in memory on TV sticks
         }
         exoPlayerBuilder.setLoadControl(loadControl);
 
