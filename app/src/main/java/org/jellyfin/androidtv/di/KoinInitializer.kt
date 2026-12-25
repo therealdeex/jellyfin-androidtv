@@ -2,6 +2,8 @@ package org.jellyfin.androidtv.di
 
 import android.content.Context
 import androidx.startup.Initializer
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import org.jellyfin.androidtv.LogInitializer
 import org.jellyfin.androidtv.fork.di.forkModule
 import org.koin.android.ext.koin.androidContext
@@ -21,6 +23,9 @@ class KoinInitializer : Initializer<KoinApplication> {
 			utilsModule,
 			forkModule, // Fork
 		)
+	}.also { application ->
+		// Fork: Compose loads images with Coil's own loader by default, which keeps a second and larger image cache
+		SingletonImageLoader.setSafe { application.koin.get<ImageLoader>() }
 	}
 
 	override fun dependencies() = listOf(LogInitializer::class.java)

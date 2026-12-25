@@ -80,8 +80,9 @@ Build and install with `./gradlew assembleRelease` (or `assembleDebug`), then
 | `ui/navigation/NavigationRepository.kt` | Routes the home destination to `KidHomeFragment` for kid-flagged profiles (own fragment class so `HomeRowsFragment` never swaps inside a dying view) |
 | `data/service/BackgroundService.kt` | Requests backdrops at screen width instead of full size, and only keeps the visible one decoded |
 | `di/AppModule.kt` | Image memory cache of 15% instead of 25% |
-| `di/KoinInitializer.kt`, `di/PreferenceModule.kt`, `preference/PreferencesRepository.kt` | `forkModule`, and loading `ForkPreferences` with the other preferences |
-| `ui/browsing/MainActivity.kt` | Draws the stage behind all screens; a trailer that covers the screen gets the keys and back first; `dispatchKeyEvent` routes next-episode card and pause overlay keys before player overlay consumes them |
+| `di/KoinInitializer.kt`, `di/PreferenceModule.kt`, `preference/PreferencesRepository.kt` | `forkModule`, and loading `ForkPreferences` with the other preferences. Compose uses the app's `ImageLoader` instead of Coil's own, see Memory |
+| `ui/playback/VideoManager.java` | Smaller video buffer on TV sticks, and cached images are released when playback starts, see Memory |
+| `ui/browsing/MainActivity.kt` | Releases cached images when the app is left. Draws the stage behind all screens; a trailer that covers the screen gets the keys and back first; `dispatchKeyEvent` routes next-episode card and pause overlay keys before player overlay consumes them |
 | `ui/navigation/Destinations.kt` | `libraryFilterGrid` and `movieEnd` destinations; `libraryBrowser` opens the filter grid for movie/show libraries when `libraryFilterGrid` is on |
 | `preference/UserPreferences.kt`, `di/PreferenceModule.kt` | `UserPreferences` accepts a backing `SharedPreferences`; `PER_USER_PLAYBACK_KEYS` (`ScopedUserSharedPreferences`) store playback, subtitle appearance, next-up timeout and segment skip actions per profile on this device |
 | `ui/search/SearchViewModel.kt` | `isSearching` `StateFlow` so the search empty/hints view never flashes while a debounced search is in flight |
@@ -131,6 +132,22 @@ stored per user on the server in the display preferences `"deexfin"`, never as n
 Memory on the emulator (debug build, total PSS): about 240 to 290 MB before and 260 to 300 MB after the redesign. A
 YouTube trailer adds a WebView process of about 155 MB while it plays, a trailer file does not. On a Fire TV with 1.7 GB (AFTKRT) the app takes about 215 to 290 MB and the
 WebView process about 150 MB.
+
+## Memory
+
+A Fire TV stick has 1.7 GB, and `lmkd` closes the heaviest app, also one on the screen, when less than 5% of the swap
+is free (`ro.lmk.swap_free_low_percentage`, `ro.lmk.kill_heaviest_task`). On 2026-12-24 that hit Deexfin at 315 MB
+while a user left it. `fork/memory/DeviceMemory.kt` has the limits:
+
+- **Video buffer:** ExoPlayer keeps up to 138 MB of video in memory. Devices up to about 2 GB get 64 MB, 11 seconds of a
+  45 Mbps movie. Only for the buffer length *Auto*: choosing *Large* or *Extra large* gives the full size back.
+- **Images:** one `ImageLoader`, and so one cache (15% of the heap, 58 MB on a stick). `rememberAsyncImagePainter` uses
+  Coil's singleton, which `KoinInitializer` points to the same loader; without it Compose screens fill a second cache of
+  77 MB. The cache is released when playback starts and when the app is left. Images on the screen are not affected.
+- **YouTube trailers** don't start with less than 10% of the swap free, and stop when it stays below that.
+
+To measure, read `/proc/<pid>/smaps` with `run-as`. `dumpsys meminfo` runs a garbage collection first and hides peaks.
+`dumpsys activity exit-info <package>` and `dumpsys dropbox --print data_app_crash` show why Android closed the app.
 
 ## Updating to a new upstream release
 
