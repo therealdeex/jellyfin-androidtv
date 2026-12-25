@@ -294,7 +294,11 @@ class StageController(
 	private suspend fun play(source: TrailerSource, sound: Boolean, hosts: StageHosts): Boolean {
 		repeat(ATTEMPTS) { attempt ->
 			if (attempt > 0) delay(RETRY_DELAY_MS)
-			if (source is TrailerSource.YouTube && !hasMemoryForWebView()) return false
+			if (source is TrailerSource.YouTube) {
+				// Images of rows that scrolled away, so there is less to swap for the WebView
+				if (DeviceMemory.isSwapLow()) DeviceMemory.releaseImages(imageLoader)
+				if (!hasMemoryForWebView()) return false
+			}
 			when (attempt(source, sound, hosts)) {
 				PreviewOutcome.DONE -> return true
 				PreviewOutcome.RETRY -> Unit
@@ -350,7 +354,7 @@ class StageController(
 	/** Don't push the rest of the system out of memory for a preview. */
 	private fun hasMemoryForWebView(): Boolean {
 		val info = memoryInfo()
-		val enough = !info.lowMemory && info.availMem >= info.threshold + WEB_VIEW_MEMORY && !DeviceMemory.isSwapLow()
+		val enough = !info.lowMemory && info.availMem >= info.threshold + WEB_VIEW_MEMORY
 		if (!enough) Timber.i("Not enough memory for a YouTube trailer, %d MB available", info.availMem / BYTES_PER_MB)
 		return enough
 	}
@@ -358,12 +362,14 @@ class StageController(
 	/**
 	 * Stops the trailer when memory stays low. Asks for it instead of using ComponentCallbacks2: Fire TV sticks report
 	 * critical memory for a moment whenever a WebView starts, and Android 14 and later report nothing.
+	 *
+	 * Low swap is no reason to stop: it is normal on those sticks, and Android closes unused apps for it first.
 	 */
 	private suspend fun watchMemory() {
 		var low = 0
 		while (low < MEMORY_CHECKS) {
 			delay(MEMORY_CHECK_MS)
-			low = if (memoryInfo().lowMemory || DeviceMemory.isSwapLow()) low + 1 else 0
+			low = if (memoryInfo().lowMemory) low + 1 else 0
 		}
 		Timber.i("Memory is low, no trailers for a minute")
 		pausedUntil = SystemClock.elapsedRealtime() + MEMORY_PAUSE_MS
